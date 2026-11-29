@@ -8,11 +8,14 @@ import {
   cancelGeneration,
   getNovel,
   listChapters,
+  createOutlinePhase,
+  getOutline,
+  patchOutlinePhase,
   previewContext,
   streamGenerateChapter,
   updateNovel,
 } from '@/utils/api'
-import type { ChapterItem, GenerateChapterRequest, GenerationContextMeta, PreviewContextResponse, PreviewContextParams } from '@/utils/api'
+import type { ChapterItem, GenerateChapterRequest, GenerationContextMeta, OutlinePhase, PreviewContextResponse, PreviewContextParams } from '@/utils/api'
 import {
   reduceGenerationEvent,
   reduceGenerationTerminal,
@@ -29,6 +32,17 @@ const outlineStart = ref<number | undefined>(undefined)
 const outlineEnd = ref<number | undefined>(undefined)
 const idea = ref('')
 const outline = ref('')
+const outlinePhases = ref<OutlinePhase[]>([])
+const outlinePhasesLoading = ref(false)
+const outlinePhasesError = ref<string | null>(null)
+const legacyIsCurrent = ref(true)
+const legacyUnparsed = ref(false)
+const phasePersistence = ref<Set<string>>(new Set())
+const phaseSavingId = ref<string | null>(null)
+const phaseSaveMessage = ref<string | null>(null)
+const replanLoading = ref(false)
+const replanError = ref<string | null>(null)
+const replanPreview = ref<OutlinePhase[]>([])
 const editorNotes = ref('')
 const manualContext = ref('')
 const pacingPreset = ref<'normal' | 'slow-burn' | 'cliffhanger'>('slow-burn')
@@ -55,7 +69,7 @@ const isOutlineSaving = ref(false)
 const outlineSaveMessage = ref<string | null>(null)
 const lastSavedIdea = ref('')
 const lastSavedOutline = ref('')
-const outlineDirty = computed(() => idea.value !== lastSavedIdea.value || outline.value !== lastSavedOutline.value)
+const outlineDirty = computed(() => idea.value !== lastSavedIdea.value || (legacyIsCurrent.value && outline.value !== lastSavedOutline.value))
 
 const saveTargetMode = ref<GenerationTargetMode>('byIndex')
 const saveChapters = ref<ChapterItem[]>([])
@@ -77,6 +91,100 @@ const generationNovelId = ref<string | null>(null)
 const cancelRequested = ref(false)
 const cancelInFlight = ref(false)
 
+async function loadOutlinePhases() {
+  outlinePhasesLoading.value = true
+  outlinePhasesError.value = null
+  try {
+    const response = await getOutline(novelId.value)
+    outlinePhases.value = response.phases
+    legacyIsCurrent.value = response.legacy_is_current
+    legacyUnparsed.value = response.legacy_unparsed
+    phasePersistence.value = new Set(response.phases.map(item => item.id))
+    if (!outline.value.trim() && response.legacy) outline.value = response.legacy
+  } catch (err) {
+    outlinePhasesError.value = err instanceof Error ? err.message : '阶段大纲加载失败'
+  } finally {
+    outlinePhasesLoading.value = false
+  }
+}
+
+async function savePhase(phase: OutlinePhase) {
+  if (phaseSavingId.value || phase.status === 'frozen') return
+  phaseSavingId.value = phase.id
+  phaseSaveMessage.value = null
+  try {
+    const isNew = phase.id.startsWith('replan-phase-') && !phasePersistence.value.has(phase.id)
+    const response = isNew
+      ? await createOutlinePhase(novelId.value, {
+        phase_key: phase.id,
+        ordinal: phase.ordinal,
+        title: phase.title,
+        goal: phase.goal,
+        events: phase.events,
+        causal_hook: phase.causal_hook,
+        end_state: phase.end_state,
+        chapter_start: phase.chapter_start,
+        chapter_end: phase.chapter_end,
+      })
+      : await patchOutlinePhase(novelId.value, phase.id, {
+        base_version: phase.version,
+        title: phase.title,
+        goal: phase.goal,
+        events: phase.events,
+        causal_hook: phase.causal_hook,
+        end_state: phase.end_state,
+        chapter_start: phase.chapter_start,
+        chapter_end: phase.chapter_end,
+      })
+    const index = outlinePhases.value.findIndex(item => item.id === phase.id)
+    if (index >= 0) {
+      outlinePhases.value[index] = response.item
+      phasePersistence.value.add(response.item.id)
+    }
+    phaseSaveMessage.value = `阶段 ${phase.ordinal} 已保存`
+  } catch (err) {
+    phaseSaveMessage.value = err instanceof Error ? err.message : '阶段保存失败'
+  } finally {
+    phaseSavingId.value = null
+  }
+}
+
+async function replanUnfinished() {
+  if (replanLoading.value || isGenerationActive.value || !outline.value.trim()) return
+  replanLoading.value = true
+  replanError.value = null
+  replanPreview.value = []
+  try {
+    const params = buildChapterParams()
+    const response = await previewContext({
+      ...params,
+      outline_mode: 'replan_unfinished',
+      existing_outline: outline.value.trim(),
+      chapter_index: Math.max(1, Number(chapterIndex.value || 1)),
+    }, previewAbort.signal)
+    replanPreview.value = response.generated_phases ?? []
+    previewStatus.value = '已生成后续阶段候选；未修改或保存现有阶段'
+  } catch (err) {
+    replanError.value = err instanceof Error ? err.message : '重规划失败'
+  } finally {
+    replanLoading.value = false
+  }
+}
+function applyReplanPreview() {
+  if (!replanPreview.value.length) return
+  const maxOrdinal = outlinePhases.value.reduce((max, phase) => Math.max(max, phase.ordinal), 0)
+  const existingIds = new Set(outlinePhases.value.map(phase => phase.id))
+  const additions = replanPreview.value.map((phase, index) => ({
+    ...phase,
+    id: existingIds.has(phase.id) ? `replan-phase-${maxOrdinal + index + 1}` : phase.id,
+    ordinal: maxOrdinal + index + 1,
+    status: 'planned' as const,
+    version: 1,
+  }))
+  outlinePhases.value = [...outlinePhases.value, ...additions]
+  replanPreview.value = []
+  phaseSaveMessage.value = '候选阶段已加入编辑列表，请逐个保存'
+}
 function buildChapterParams(): PreviewContextParams {
   const pacingHint =
     pacingPreset.value === 'slow-burn'
@@ -311,6 +419,7 @@ async function loadNovel() {
     outline.value = res.item.outline ?? ''
     lastSavedIdea.value = idea.value
     lastSavedOutline.value = outline.value
+    await loadOutlinePhases()
   } catch (err) {
     novelError.value = err instanceof Error ? err.message : '加载失败'
   } finally {
@@ -327,12 +436,12 @@ async function saveOutline(signal: AbortSignal = previewAbort.signal): Promise<b
       novelId.value,
       {
         idea: idea.value,
-        outline: outline.value,
+        ...(legacyIsCurrent.value ? { outline: outline.value } : {}),
       },
       signal,
     )
     lastSavedIdea.value = res.item.idea ?? ''
-    lastSavedOutline.value = res.item.outline ?? ''
+    if (legacyIsCurrent.value) lastSavedOutline.value = res.item.outline ?? ''
     outlineSaveMessage.value = `已保存：${new Date(res.item.updated_at).toLocaleString()}`
     return true
   } catch (err) {
@@ -566,6 +675,135 @@ onMounted(() => {
           {{ novelError }}
         </div>
 
+        <div class="mt-3 text-xs text-zinc-400">
+          阶段可独立编辑和保存。剧情发生变化时，使用“按当前剧情重规划”只生成未完成阶段，不会自动覆盖已冻结阶段。
+        </div>
+        <button
+          class="mt-3 rounded-md border border-amber-400/60 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-100 transition hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-60"
+          :disabled="replanLoading || previewLoading || isGenerationActive || !outline.trim()"
+          type="button"
+          @click="() => { void replanUnfinished() }"
+        >
+          {{ replanLoading ? '重规划中...' : '按当前剧情重规划未完成阶段' }}
+        </button>
+        <div
+          v-if="replanPreview.length"
+          class="mt-3 rounded-md border border-amber-400/20 bg-amber-500/10 p-3"
+        >
+          <div class="text-xs font-semibold text-amber-100">
+            后续阶段候选（仅预览，尚未保存）
+          </div>
+          <button
+            class="mt-3 rounded border border-amber-300/60 px-2 py-1 text-[10px] font-semibold text-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
+            type="button"
+            @click="applyReplanPreview"
+          >
+            将候选加入编辑列表
+          </button>
+          <div
+            v-for="phase in replanPreview"
+            :key="phase.id"
+            class="mt-2 text-xs text-amber-50"
+          >
+            <div class="font-semibold">
+              阶段 {{ phase.ordinal }} · {{ phase.title }}
+            </div>
+            <div class="mt-1">
+              {{ phase.goal }}
+            </div>
+            <div class="mt-1 text-amber-100/80">
+              {{ phase.events.join('；') }}
+            </div>
+          </div>
+        </div>
+        <div
+          v-if="outlinePhasesError"
+          class="mt-3 rounded-md border border-red-400/20 bg-red-500/10 p-3 text-xs text-red-100"
+        >
+          {{ outlinePhasesError }}
+        </div>
+        <div
+          v-if="phaseSaveMessage"
+          class="mt-3 rounded-md border border-blue-400/20 bg-blue-500/10 p-3 text-xs text-blue-100"
+        >
+          {{ phaseSaveMessage }}
+        </div>
+        <div
+          v-if="legacyUnparsed"
+          class="mt-3 rounded-md border border-amber-400/20 bg-amber-500/10 p-3 text-xs text-amber-100"
+        >
+          当前大纲为旧版自由格式文本，无法拆分为独立阶段。请先在下方「兼容文本视图」中整理成标准阶段格式（每段以「阶段N｜标题」开头），或直接清空后重新规划。
+        </div>
+        <div
+          v-if="outlinePhases.length"
+          class="mt-4 space-y-3"
+        >
+          <div class="text-xs font-semibold text-zinc-200">
+            独立阶段大纲
+          </div>
+          <div
+            v-for="phase in outlinePhases"
+            :key="phase.id"
+            class="rounded-md border border-zinc-700/60 bg-zinc-900/20 p-3"
+          >
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="text-xs font-semibold text-zinc-100">
+                阶段 {{ phase.ordinal }} · {{ phase.title }}
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="rounded border border-zinc-700 px-2 py-0.5 text-[10px] text-zinc-300">
+                  {{ phase.status }} · v{{ phase.version }}
+                </span>
+                <button
+                  class="rounded border border-blue-400/60 px-2 py-1 text-[10px] font-semibold text-blue-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  :disabled="phaseSavingId !== null || phase.status === 'frozen'"
+                  type="button"
+                  @click="() => { void savePhase(phase) }"
+                >
+                  {{ phaseSavingId === phase.id ? '保存中...' : '保存阶段' }}
+                </button>
+              </div>
+            </div>
+            <input
+              v-model="phase.title"
+              class="mt-2 w-full rounded border border-zinc-700/60 bg-zinc-950/30 px-2 py-1.5 text-xs text-zinc-100 disabled:opacity-60"
+              :disabled="phase.status === 'frozen'"
+            >
+            <textarea
+              v-model="phase.goal"
+              class="mt-2 min-h-16 w-full rounded border border-zinc-700/60 bg-zinc-950/30 px-2 py-1.5 text-xs text-zinc-100 disabled:opacity-60"
+              :disabled="phase.status === 'frozen'"
+              placeholder="阶段目标"
+            />
+            <div
+              v-for="(event, eventIndex) in phase.events"
+              :key="`${phase.id}-${eventIndex}`"
+              class="mt-2 flex gap-2"
+            >
+              <span class="pt-1 text-[11px] text-zinc-500">{{ eventIndex + 1 }}.</span>
+              <input
+                v-model="phase.events[eventIndex]"
+                class="w-full rounded border border-zinc-700/60 bg-zinc-950/30 px-2 py-1.5 text-xs text-zinc-100 disabled:opacity-60"
+                :disabled="phase.status === 'frozen'"
+              >
+            </div>
+            <div class="mt-2 grid gap-2 md:grid-cols-2">
+              <input
+                v-model="phase.causal_hook"
+                class="rounded border border-zinc-700/60 bg-zinc-950/30 px-2 py-1.5 text-xs text-zinc-100 disabled:opacity-60"
+                :disabled="phase.status === 'frozen'"
+                placeholder="因果牵引"
+              >
+              <input
+                v-model="phase.end_state"
+                class="rounded border border-zinc-700/60 bg-zinc-950/30 px-2 py-1.5 text-xs text-zinc-100 disabled:opacity-60"
+                :disabled="phase.status === 'frozen'"
+                placeholder="阶段终点"
+              >
+            </div>
+          </div>
+        </div>
+
         <div class="mt-4 grid gap-4 lg:grid-cols-2">
           <div>
             <div class="text-xs font-semibold text-zinc-200">
@@ -608,12 +846,13 @@ onMounted(() => {
 
           <div>
             <div class="text-xs font-semibold text-zinc-200">
-              Full Outline（主线与情节阶段，可编辑）
+              Full Outline（兼容文本视图）
             </div>
             <textarea
               v-model="outline"
-              class="mt-2 min-h-64 w-full resize-y rounded-md border border-zinc-700/60 bg-zinc-900/30 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-blue-400/70"
-              placeholder="这里存放全书大纲；章节多时建议在此编辑、搜索"
+              class="mt-2 min-h-64 w-full resize-y rounded-md border border-zinc-700/60 bg-zinc-900/30 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-blue-400/70 disabled:cursor-not-allowed disabled:opacity-60"
+              :disabled="outlinePhases.length > 0"
+              :placeholder="outlinePhases.length > 0 ? '已启用独立阶段大纲，此文本视图只读（由上方阶段生成）' : '旧版兼容文本；新阶段请优先在上方阶段卡片中编辑'"
             />
           </div>
         </div>

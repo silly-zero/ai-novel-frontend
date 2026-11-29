@@ -66,6 +66,51 @@ export type CreateNovelResponse = {
   item: NovelSummary
 }
 
+export type OutlinePhase = {
+  id: string
+  ordinal: number
+  title: string
+  goal: string
+  events: string[]
+  causal_hook: string
+  end_state: string
+  status: 'planned' | 'in_progress' | 'frozen'
+  chapter_start?: number
+  chapter_end?: number
+  version: number
+}
+
+export type OutlinePhaseDocument = {
+  phases: OutlinePhase[]
+  legacy?: string
+  legacy_is_current: boolean
+  legacy_unparsed: boolean
+}
+
+export type CreateOutlinePhaseRequest = {
+  phase_key: string
+  ordinal: number
+  title: string
+  goal: string
+  events: string[]
+  causal_hook: string
+  end_state: string
+  chapter_start?: number
+  chapter_end?: number
+}
+
+export type PatchOutlinePhaseRequest = {
+  base_version: number
+  title?: string
+  goal?: string
+  events?: string[]
+  causal_hook?: string
+  end_state?: string
+  status?: OutlinePhase['status']
+  chapter_start?: number
+  chapter_end?: number
+}
+
 export type PreviewContextResponse = {
   novel_id: string
   chapter_index: number
@@ -75,6 +120,10 @@ export type PreviewContextResponse = {
   context: string
   editor_notes: string
   manual_context: string
+  generated_outline?: string
+  preserved_outline?: string
+  generated_phases?: OutlinePhase[]
+  preserved_phases?: OutlinePhase[]
 }
 
 export type PreviewContextParams = {
@@ -85,7 +134,7 @@ export type PreviewContextParams = {
   outline?: string
   idea?: string
   existing_outline?: string
-  outline_mode?: 'full' | 'extend'
+  outline_mode?: 'full' | 'extend' | 'replan_unfinished'
   outline_start?: number
   outline_end?: number
   editor_notes?: string
@@ -377,6 +426,27 @@ export function updateNovel(id: string, payload: UpdateNovelRequest, signal?: Ab
   )
 }
 
+export function getOutline(novelId: string, signal?: AbortSignal) {
+  return apiGet<OutlinePhaseDocument>(`/api/v1/novels/${encodeURIComponent(novelId)}/outline`, signal)
+}
+
+export function createOutlinePhase(novelId: string, payload: CreateOutlinePhaseRequest, signal?: AbortSignal) {
+  return apiJson<{ item: OutlinePhase }>(
+    'POST',
+    `/api/v1/novels/${encodeURIComponent(novelId)}/outline/phases`,
+    payload,
+    signal,
+  )
+}
+export function patchOutlinePhase(novelId: string, phaseId: string, payload: PatchOutlinePhaseRequest, signal?: AbortSignal) {
+  return apiJson<{ item: OutlinePhase }>(
+    'PATCH',
+    `/api/v1/novels/${encodeURIComponent(novelId)}/outline/phases/${encodeURIComponent(phaseId)}`,
+    payload,
+    signal,
+  )
+}
+
 export function listChapters(
   novelId: string,
   signal?: AbortSignal,
@@ -458,7 +528,7 @@ export function previewContext(params: PreviewContextParams, signal?: AbortSigna
 }
 
 export type GenerateStreamEvent = {
-  event: 'start' | 'context_meta' | 'token' | 'retry'
+  event: 'start' | 'context_meta' | 'token' | 'retry' | 'stage'
   data: string
 }
 
@@ -555,7 +625,7 @@ export async function streamGenerateChapter(
       terminal = parsed as GenerationTerminal
       return
     }
-    if (!['start', 'context_meta', 'token', 'retry'].includes(event.event)) {
+    if (!['start', 'context_meta', 'token', 'retry', 'stage'].includes(event.event)) {
       throw new Error(`未知生成事件：${event.event}`)
     }
     if (event.event === 'start') {

@@ -4,7 +4,7 @@ import {
   reduceGenerationTerminal,
 } from './generationState'
 
-function event(name: 'start' | 'context_meta' | 'token' | 'retry', data: unknown) {
+function event(name: 'start' | 'context_meta' | 'token' | 'retry' | 'stage', data: unknown) {
   return { event: name, data: JSON.stringify(data) }
 }
 
@@ -52,6 +52,12 @@ describe('reduceGenerationEvent', () => {
       true,
     )
     expect(update).toEqual({ clearOutput: true })
+  })
+
+  it('maps stage events to readable progress without touching output', () => {
+    expect(reduceGenerationEvent(event('stage', { stage: 'writer' }), 'running', false)).toEqual({ status: '正在撰写正文…' })
+    expect(reduceGenerationEvent(event('stage', { stage: 'reviewer' }), 'running', false)).toEqual({ status: '正文已写完，正在审查…' })
+    expect(reduceGenerationEvent(event('stage', { stage: 'reviewer' }), 'cancelling', true)).toEqual({})
   })
 
   it('rejects malformed start, metadata, and token events', () => {

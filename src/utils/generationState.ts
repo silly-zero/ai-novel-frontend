@@ -45,6 +45,16 @@ function parseGenerationContextMeta(value: unknown): GenerationContextMeta {
   if (![contextStats.context_lines, contextStats.scene_card_lines].every(value => Number.isSafeInteger(value) && (value as number) >= 0)) throw new Error('生成上下文统计格式无效')
   return { chapter_index: meta.chapter_index as number, chapter_id: meta.chapter_id as string | null, context_stats: { context_lines: contextStats.context_lines as number, scene_card_lines: contextStats.scene_card_lines as number } }
 }
+function stageStatusText(stage: string): string {
+  switch (stage) {
+    case 'writer':
+      return '正在撰写正文…'
+    case 'reviewer':
+      return '正文已写完，正在审查…'
+    default:
+      return '生成中…'
+  }
+}
 export function reduceGenerationEvent(
   event: GenerateStreamEvent,
   state: GenerationUIState,
@@ -84,6 +94,13 @@ export function reduceGenerationEvent(
         : null
     }
     return update
+  }
+
+  if (event.event === 'stage') {
+    const parsed = JSON.parse(event.data || '{}') as { stage?: unknown }
+    const stage = typeof parsed.stage === 'string' ? parsed.stage : ''
+    if (state === 'cancelling') return {}
+    return { status: stageStatusText(stage) }
   }
 
   const parsed = JSON.parse(event.data || '{}') as { token?: unknown }
