@@ -47,6 +47,7 @@ const editorNotes = ref('')
 const manualContext = ref('')
 const pacingPreset = ref<'normal' | 'slow-burn' | 'cliffhanger'>('slow-burn')
 const eventChapterCount = ref<0 | 2 | 3>(0)
+const activeTab = ref<'create' | 'outline'>('create')
 
 const preview = ref<PreviewContextResponse | null>(null)
 const previewLoading = ref(false)
@@ -568,7 +569,7 @@ async function onGenerate() {
     generateError.value = terminalUpdate.error
     savedChapterId.value = terminalUpdate.persistedChapterId
     persistedMessage.value = terminalUpdate.persistedChapterIds.length > 1
-      ? `本次连续写作批次实际保存 ${terminalUpdate.persistedChapterIds.length} 章：${terminalUpdate.persistedChapterIds.join('、')}；事件未完时可继续生成下一批`
+      ? `${terminal.message || `已自动拆为 ${terminalUpdate.persistedChapterIds.length} 章`}：${terminalUpdate.persistedChapterIds.join('、')}`
       : terminalUpdate.persistedChapterId
         ? terminal.status === 'success'
           ? `正文已保存到章节 ${terminalUpdate.persistedChapterId}`
@@ -613,38 +614,58 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="min-h-screen bg-[#0B1220]">
+  <div class="min-h-screen bg-cream">
     <TopNav title="AI Novel Studio" />
 
     <div class="mx-auto max-w-6xl px-4 py-6">
-      <div class="mb-4">
-        <div class="text-base font-semibold text-zinc-100">
-          创作工作台
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div class="text-lg font-semibold text-ink">
+            创作工作台
+          </div>
+          <div class="mt-1 text-xs text-muted">
+            novel #{{ novelId }}
+          </div>
         </div>
-        <div class="mt-1 text-xs text-zinc-400">
-          novel_id: {{ novelId }}
+        <div class="inline-flex rounded-lg border border-line bg-paper p-1">
+          <button
+            class="rounded-md px-4 py-1.5 text-xs font-semibold transition"
+            :class="activeTab === 'create' ? 'bg-accent text-ink' : 'text-ink-soft hover:text-ink'"
+            type="button"
+            @click="activeTab = 'create'"
+          >
+            创作
+          </button>
+          <button
+            class="rounded-md px-4 py-1.5 text-xs font-semibold transition"
+            :class="activeTab === 'outline' ? 'bg-accent text-ink' : 'text-ink-soft hover:text-ink'"
+            type="button"
+            @click="activeTab = 'outline'"
+          >
+            大纲
+          </button>
         </div>
       </div>
 
-      <div class="mb-4 rounded-lg border border-zinc-800/60 bg-[#111A2E] p-6">
+      <div v-show="activeTab === 'outline'" class="mb-4 rounded-lg border border-line bg-paper p-6">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <div class="text-sm font-semibold text-zinc-100">
+            <div class="text-sm font-semibold text-ink">
               全书主线与情节阶段
             </div>
-            <div class="mt-1 text-xs text-zinc-400">
+            <div class="mt-1 text-xs text-muted">
               建议先生成/编辑主线与情节阶段，再生成章节
             </div>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <span
               class="rounded border px-2 py-0.5 text-[11px]"
-              :class="outlineDirty ? 'border-amber-500/40 bg-amber-500/10 text-amber-200' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'"
+              :class="outlineDirty ? 'border-amber-500/40 bg-amber-500/10 text-amber-700' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700'"
             >
               {{ outlineDirty ? '未保存' : '已保存' }}
             </span>
             <button
-              class="rounded-md bg-blue-500 px-3 py-2 text-xs font-semibold text-white transition hover:bg-blue-400 disabled:cursor-not-allowed disabled:opacity-60"
+              class="rounded-md bg-accent px-3 py-2 text-xs font-semibold text-ink transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
               :disabled="isOutlineSaving || !outlineDirty || isGenerationActive"
               type="button"
               @click="() => { void saveOutline() }"
@@ -652,7 +673,7 @@ onMounted(() => {
               {{ isOutlineSaving ? '保存中...' : '保存大纲' }}
             </button>
             <button
-              class="rounded-md border border-zinc-700/60 bg-zinc-900/30 px-3 py-2 text-xs font-semibold text-zinc-100 transition hover:bg-zinc-900/60 disabled:cursor-not-allowed disabled:opacity-60"
+              class="rounded-md border border-line bg-cream-deep px-3 py-2 text-xs font-semibold text-ink transition hover:bg-line disabled:cursor-not-allowed disabled:opacity-60"
               :disabled="novelLoading"
               type="button"
               @click="loadNovel"
@@ -664,22 +685,22 @@ onMounted(() => {
 
         <div
           v-if="outlineSaveMessage"
-          class="mt-3 text-[11px] text-zinc-300"
+          class="mt-3 text-[11px] text-muted"
         >
           {{ outlineSaveMessage }}
         </div>
         <div
           v-if="novelError"
-          class="mt-2 text-[11px] text-red-200/80"
+          class="mt-2 text-[11px] text-red-600"
         >
           {{ novelError }}
         </div>
 
-        <div class="mt-3 text-xs text-zinc-400">
+        <div class="mt-3 text-xs text-muted">
           阶段可独立编辑和保存。剧情发生变化时，使用“按当前剧情重规划”只生成未完成阶段，不会自动覆盖已冻结阶段。
         </div>
         <button
-          class="mt-3 rounded-md border border-amber-400/60 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-100 transition hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-60"
+          class="mt-3 rounded-md border border-amber-400/60 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-700 transition hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-60"
           :disabled="replanLoading || previewLoading || isGenerationActive || !outline.trim()"
           type="button"
           @click="() => { void replanUnfinished() }"
@@ -690,11 +711,11 @@ onMounted(() => {
           v-if="replanPreview.length"
           class="mt-3 rounded-md border border-amber-400/20 bg-amber-500/10 p-3"
         >
-          <div class="text-xs font-semibold text-amber-100">
+          <div class="text-xs font-semibold text-amber-700">
             后续阶段候选（仅预览，尚未保存）
           </div>
           <button
-            class="mt-3 rounded border border-amber-300/60 px-2 py-1 text-[10px] font-semibold text-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
+            class="mt-3 rounded border border-amber-300/60 px-2 py-1 text-[10px] font-semibold text-amber-700 disabled:cursor-not-allowed disabled:opacity-50"
             type="button"
             @click="applyReplanPreview"
           >
@@ -703,7 +724,7 @@ onMounted(() => {
           <div
             v-for="phase in replanPreview"
             :key="phase.id"
-            class="mt-2 text-xs text-amber-50"
+            class="mt-2 text-xs text-amber-700"
           >
             <div class="font-semibold">
               阶段 {{ phase.ordinal }} · {{ phase.title }}
@@ -711,26 +732,26 @@ onMounted(() => {
             <div class="mt-1">
               {{ phase.goal }}
             </div>
-            <div class="mt-1 text-amber-100/80">
+            <div class="mt-1 text-amber-700">
               {{ phase.events.join('；') }}
             </div>
           </div>
         </div>
         <div
           v-if="outlinePhasesError"
-          class="mt-3 rounded-md border border-red-400/20 bg-red-500/10 p-3 text-xs text-red-100"
+          class="mt-3 rounded-md border border-red-400/20 bg-red-500/10 p-3 text-xs text-red-700"
         >
           {{ outlinePhasesError }}
         </div>
         <div
           v-if="phaseSaveMessage"
-          class="mt-3 rounded-md border border-blue-400/20 bg-blue-500/10 p-3 text-xs text-blue-100"
+          class="mt-3 rounded-md border border-accent-soft bg-accent-soft p-3 text-xs text-accent-ink"
         >
           {{ phaseSaveMessage }}
         </div>
         <div
           v-if="legacyUnparsed"
-          class="mt-3 rounded-md border border-amber-400/20 bg-amber-500/10 p-3 text-xs text-amber-100"
+          class="mt-3 rounded-md border border-amber-400/20 bg-amber-500/10 p-3 text-xs text-amber-700"
         >
           当前大纲为旧版自由格式文本，无法拆分为独立阶段。请先在下方「兼容文本视图」中整理成标准阶段格式（每段以「阶段N｜标题」开头），或直接清空后重新规划。
         </div>
@@ -738,24 +759,24 @@ onMounted(() => {
           v-if="outlinePhases.length"
           class="mt-4 space-y-3"
         >
-          <div class="text-xs font-semibold text-zinc-200">
+          <div class="text-xs font-semibold text-ink-soft">
             独立阶段大纲
           </div>
           <div
             v-for="phase in outlinePhases"
             :key="phase.id"
-            class="rounded-md border border-zinc-700/60 bg-zinc-900/20 p-3"
+            class="rounded-md border border-line bg-cream-deep p-3"
           >
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="text-xs font-semibold text-zinc-100">
+              <div class="text-xs font-semibold text-ink">
                 阶段 {{ phase.ordinal }} · {{ phase.title }}
               </div>
               <div class="flex items-center gap-2">
-                <span class="rounded border border-zinc-700 px-2 py-0.5 text-[10px] text-zinc-300">
+                <span class="rounded border border-line-strong px-2 py-0.5 text-[10px] text-muted">
                   {{ phase.status }} · v{{ phase.version }}
                 </span>
                 <button
-                  class="rounded border border-blue-400/60 px-2 py-1 text-[10px] font-semibold text-blue-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  class="rounded border border-accent px-2 py-1 text-[10px] font-semibold text-accent-ink disabled:cursor-not-allowed disabled:opacity-50"
                   :disabled="phaseSavingId !== null || phase.status === 'frozen'"
                   type="button"
                   @click="() => { void savePhase(phase) }"
@@ -766,12 +787,12 @@ onMounted(() => {
             </div>
             <input
               v-model="phase.title"
-              class="mt-2 w-full rounded border border-zinc-700/60 bg-zinc-950/30 px-2 py-1.5 text-xs text-zinc-100 disabled:opacity-60"
+              class="mt-2 w-full rounded border border-line bg-cream-deep px-2 py-1.5 text-xs text-ink disabled:opacity-60"
               :disabled="phase.status === 'frozen'"
             >
             <textarea
               v-model="phase.goal"
-              class="mt-2 min-h-16 w-full rounded border border-zinc-700/60 bg-zinc-950/30 px-2 py-1.5 text-xs text-zinc-100 disabled:opacity-60"
+              class="mt-2 min-h-16 w-full rounded border border-line bg-cream-deep px-2 py-1.5 text-xs text-ink disabled:opacity-60"
               :disabled="phase.status === 'frozen'"
               placeholder="阶段目标"
             />
@@ -780,23 +801,23 @@ onMounted(() => {
               :key="`${phase.id}-${eventIndex}`"
               class="mt-2 flex gap-2"
             >
-              <span class="pt-1 text-[11px] text-zinc-500">{{ eventIndex + 1 }}.</span>
+              <span class="pt-1 text-[11px] text-muted">{{ eventIndex + 1 }}.</span>
               <input
                 v-model="phase.events[eventIndex]"
-                class="w-full rounded border border-zinc-700/60 bg-zinc-950/30 px-2 py-1.5 text-xs text-zinc-100 disabled:opacity-60"
+                class="w-full rounded border border-line bg-cream-deep px-2 py-1.5 text-xs text-ink disabled:opacity-60"
                 :disabled="phase.status === 'frozen'"
               >
             </div>
             <div class="mt-2 grid gap-2 md:grid-cols-2">
               <input
                 v-model="phase.causal_hook"
-                class="rounded border border-zinc-700/60 bg-zinc-950/30 px-2 py-1.5 text-xs text-zinc-100 disabled:opacity-60"
+                class="rounded border border-line bg-cream-deep px-2 py-1.5 text-xs text-ink disabled:opacity-60"
                 :disabled="phase.status === 'frozen'"
                 placeholder="因果牵引"
               >
               <input
                 v-model="phase.end_state"
-                class="rounded border border-zinc-700/60 bg-zinc-950/30 px-2 py-1.5 text-xs text-zinc-100 disabled:opacity-60"
+                class="rounded border border-line bg-cream-deep px-2 py-1.5 text-xs text-ink disabled:opacity-60"
                 :disabled="phase.status === 'frozen'"
                 placeholder="阶段终点"
               >
@@ -806,35 +827,35 @@ onMounted(() => {
 
         <div class="mt-4 grid gap-4 lg:grid-cols-2">
           <div>
-            <div class="text-xs font-semibold text-zinc-200">
+            <div class="text-xs font-semibold text-ink-soft">
               Idea（小说核心设定）
             </div>
             <textarea
               v-model="idea"
-              class="mt-2 min-h-28 w-full resize-y rounded-md border border-zinc-700/60 bg-zinc-900/30 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-blue-400/70"
+              class="mt-2 min-h-28 w-full resize-y rounded-md border border-line bg-cream-deep px-3 py-2 text-sm text-ink outline-none focus:border-accent"
               placeholder="一句话或一段话描述故事核心设定"
             />
             <div class="mt-3 flex items-center gap-2">
-              <span class="text-xs text-zinc-400">参考章节范围（可选）：</span>
+              <span class="text-xs text-muted">参考章节范围（可选）：</span>
               <div class="flex items-center gap-1 text-xs">
-                <span class="text-zinc-400">第</span>
+                <span class="text-muted">第</span>
                 <input
                   v-model.number="outlineStart"
                   type="number"
                   min="1"
-                  class="w-14 rounded border border-zinc-700/60 bg-zinc-900/30 px-1 py-1 text-center text-zinc-100 outline-none focus:border-blue-400/70"
+                  class="w-14 rounded border border-line bg-cream-deep px-1 py-1 text-center text-ink outline-none focus:border-accent"
                 >
-                <span class="text-zinc-400">到</span>
+                <span class="text-muted">到</span>
                 <input
                   v-model.number="outlineEnd"
                   type="number"
                   min="1"
-                  class="w-14 rounded border border-zinc-700/60 bg-zinc-900/30 px-1 py-1 text-center text-zinc-100 outline-none focus:border-blue-400/70"
+                  class="w-14 rounded border border-line bg-cream-deep px-1 py-1 text-center text-ink outline-none focus:border-accent"
                 >
-                <span class="text-zinc-400">章（只用于估计阶段跨度，不要求一章一个事件）</span>
+                <span class="text-muted">章（只用于估计阶段跨度，不要求一章一个事件）</span>
               </div>
               <button
-                class="rounded-md border border-blue-400/70 bg-blue-500/20 px-3 py-2 text-xs font-semibold text-blue-100 transition hover:bg-blue-500/30 disabled:cursor-not-allowed disabled:opacity-60"
+                class="rounded-md border border-accent bg-accent-soft px-3 py-2 text-xs font-semibold text-accent-ink transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
                 :disabled="previewLoading || isOutlineSaving"
                 type="button"
                 @click="onExtendOutline"
@@ -845,12 +866,12 @@ onMounted(() => {
           </div>
 
           <div>
-            <div class="text-xs font-semibold text-zinc-200">
+            <div class="text-xs font-semibold text-ink-soft">
               Full Outline（兼容文本视图）
             </div>
             <textarea
               v-model="outline"
-              class="mt-2 min-h-64 w-full resize-y rounded-md border border-zinc-700/60 bg-zinc-900/30 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-blue-400/70 disabled:cursor-not-allowed disabled:opacity-60"
+              class="mt-2 min-h-64 w-full resize-y rounded-md border border-line bg-cream-deep px-3 py-2 text-sm text-ink outline-none focus:border-accent disabled:cursor-not-allowed disabled:opacity-60"
               :disabled="outlinePhases.length > 0"
               :placeholder="outlinePhases.length > 0 ? '已启用独立阶段大纲，此文本视图只读（由上方阶段生成）' : '旧版兼容文本；新阶段请优先在上方阶段卡片中编辑'"
             />
@@ -858,21 +879,21 @@ onMounted(() => {
         </div>
       </div>
 
-      <div class="grid gap-4 lg:grid-cols-2">
+      <div v-show="activeTab === 'create'" class="grid gap-4 lg:grid-cols-2">
         <div class="space-y-4">
-          <div class="rounded-lg border border-zinc-800/60 bg-[#111A2E] p-6">
-            <div class="text-sm font-semibold text-zinc-100">
+          <div class="rounded-lg border border-line bg-paper p-6">
+            <div class="text-sm font-semibold text-ink">
               输入
             </div>
 
             <div class="mt-4 grid gap-4 md:grid-cols-2">
               <div>
-                <div class="text-xs font-semibold text-zinc-200">
+                <div class="text-xs font-semibold text-ink-soft">
                   章节序号
                 </div>
                 <input
                   v-model.number="chapterIndex"
-                  class="mt-2 w-full rounded-md border border-zinc-700/60 bg-zinc-900/30 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-blue-400/70 disabled:cursor-not-allowed disabled:opacity-60"
+                  class="mt-2 w-full rounded-md border border-line bg-cream-deep px-3 py-2 text-sm text-ink outline-none focus:border-accent disabled:cursor-not-allowed disabled:opacity-60"
                   type="number"
                   min="1"
                   :disabled="isGenerationActive"
@@ -881,13 +902,13 @@ onMounted(() => {
 
               <div class="flex items-end justify-between gap-3">
                 <router-link
-                  class="inline-flex w-full items-center justify-center rounded-md border border-zinc-700/60 bg-zinc-900/30 px-3 py-2 text-xs font-semibold text-zinc-100 transition hover:bg-zinc-900/60"
+                  class="inline-flex w-full items-center justify-center rounded-md border border-line bg-cream-deep px-3 py-2 text-xs font-semibold text-ink transition hover:bg-line"
                   :to="{ name: 'novel-reader', params: { novelId } }"
                 >
                   阅读整本
                 </router-link>
                 <router-link
-                  class="inline-flex w-full items-center justify-center rounded-md border border-zinc-700/60 bg-zinc-900/30 px-3 py-2 text-xs font-semibold text-zinc-100 transition hover:bg-zinc-900/60"
+                  class="inline-flex w-full items-center justify-center rounded-md border border-line bg-cream-deep px-3 py-2 text-xs font-semibold text-ink transition hover:bg-line"
                   :to="{ name: 'home' }"
                 >
                   返回列表
@@ -896,7 +917,7 @@ onMounted(() => {
             </div>
 
             <div class="mt-4">
-              <div class="text-xs font-semibold text-zinc-200">
+              <div class="text-xs font-semibold text-ink-soft">
                 本章推进节奏
               </div>
               <div class="mt-2 flex flex-wrap gap-2">
@@ -904,8 +925,8 @@ onMounted(() => {
                   class="rounded-md border px-3 py-1.5 text-xs font-semibold transition"
                   :class="
                     pacingPreset === 'slow-burn'
-                      ? 'border-blue-400/70 bg-blue-500/20 text-blue-100'
-                      : 'border-zinc-700/60 bg-zinc-900/30 text-zinc-200 hover:bg-zinc-900/60'
+                      ? 'border-accent bg-accent-soft text-accent-ink'
+                      : 'border-line bg-cream-deep text-ink-soft hover:bg-line'
                   "
                   type="button"
                   @click="pacingPreset = 'slow-burn'"
@@ -916,8 +937,8 @@ onMounted(() => {
                   class="rounded-md border px-3 py-1.5 text-xs font-semibold transition"
                   :class="
                     pacingPreset === 'cliffhanger'
-                      ? 'border-blue-400/70 bg-blue-500/20 text-blue-100'
-                      : 'border-zinc-700/60 bg-zinc-900/30 text-zinc-200 hover:bg-zinc-900/60'
+                      ? 'border-accent bg-accent-soft text-accent-ink'
+                      : 'border-line bg-cream-deep text-ink-soft hover:bg-line'
                   "
                   type="button"
                   @click="pacingPreset = 'cliffhanger'"
@@ -928,8 +949,8 @@ onMounted(() => {
                   class="rounded-md border px-3 py-1.5 text-xs font-semibold transition"
                   :class="
                     pacingPreset === 'normal'
-                      ? 'border-blue-400/70 bg-blue-500/20 text-blue-100'
-                      : 'border-zinc-700/60 bg-zinc-900/30 text-zinc-200 hover:bg-zinc-900/60'
+                      ? 'border-accent bg-accent-soft text-accent-ink'
+                      : 'border-line bg-cream-deep text-ink-soft hover:bg-line'
                   "
                   type="button"
                   @click="pacingPreset = 'normal'"
@@ -940,7 +961,7 @@ onMounted(() => {
             </div>
 
             <div class="mt-4">
-              <div class="text-xs font-semibold text-zinc-200">
+              <div class="text-xs font-semibold text-ink-soft">
                 生成方式
               </div>
               <div class="mt-2 flex flex-wrap gap-2">
@@ -948,7 +969,7 @@ onMounted(() => {
                   v-for="option in [{ value: 0, label: '单章生成' }, { value: 2, label: '连续2章' }, { value: 3, label: '连续3章' }]"
                   :key="option.value"
                   class="rounded-md border px-3 py-1.5 text-xs font-semibold transition"
-                  :class="eventChapterCount === option.value ? 'border-blue-400/70 bg-blue-500/20 text-blue-100' : 'border-zinc-700/60 bg-zinc-900/30 text-zinc-200 hover:bg-zinc-900/60'"
+                  :class="eventChapterCount === option.value ? 'border-accent bg-accent-soft text-accent-ink' : 'border-line bg-cream-deep text-ink-soft hover:bg-line'"
                   :disabled="isGenerationActive"
                   type="button"
                   @click="eventChapterCount = option.value as 0 | 2 | 3"
@@ -956,44 +977,44 @@ onMounted(() => {
                   {{ option.value ? `预计连续 ${option.value} 章` : option.label }}
                 </button>
               </div>
-              <div class="mt-2 text-[11px] text-zinc-400">
+              <div class="mt-2 text-[11px] text-muted">
                 连续模式是一次写作批次：从指定章节连续推进，预计生成 2/3 章。章数只是窗口参考，不保证事件在本批次结束；事件未完时下一批会从最后现场继续，不会为了凑章数压缩过渡。
               </div>
             </div>
 
             <div class="mt-4">
-              <div class="text-xs font-semibold text-zinc-200">
+              <div class="text-xs font-semibold text-ink-soft">
                 编辑备注（可选）
               </div>
               <textarea
                 v-model="editorNotes"
-                class="mt-2 min-h-20 w-full resize-y rounded-md border border-zinc-700/60 bg-zinc-900/30 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-blue-400/70"
+                class="mt-2 min-h-20 w-full resize-y rounded-md border border-line bg-cream-deep px-3 py-2 text-sm text-ink outline-none focus:border-accent"
                 placeholder="例如：语气更克制、节奏更快、减少旁白"
               />
             </div>
 
             <div class="mt-4">
-              <div class="text-xs font-semibold text-zinc-200">
+              <div class="text-xs font-semibold text-ink-soft">
                 手工上下文（可选）
               </div>
               <textarea
                 v-model="manualContext"
-                class="mt-2 min-h-20 w-full resize-y rounded-md border border-zinc-700/60 bg-zinc-900/30 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-blue-400/70"
+                class="mt-2 min-h-20 w-full resize-y rounded-md border border-line bg-cream-deep px-3 py-2 text-sm text-ink outline-none focus:border-accent"
                 placeholder="例如：上一章关键剧情、人物关系补充"
               />
-              <div class="mt-2 text-[11px] text-zinc-400">
+              <div class="mt-2 text-[11px] text-muted">
                 当前后端以 query 参数接收上下文，内容过长可能会触发 URL 长度限制
               </div>
             </div>
 
-            <div class="mt-4 rounded-md border border-zinc-800/60 bg-zinc-900/20 p-4">
-              <div class="text-xs font-semibold text-zinc-200">
+            <div class="mt-4 rounded-md border border-line bg-cream-deep p-4">
+              <div class="text-xs font-semibold text-ink-soft">
                 生成并保存到
               </div>
               <div class="mt-2 flex flex-wrap gap-2">
                 <button
                   class="rounded-md border px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-60"
-                  :class="saveTargetMode === 'byIndex' ? 'border-blue-400/70 bg-blue-500/20 text-blue-100' : 'border-zinc-700/60 bg-zinc-900/30 text-zinc-200 hover:bg-zinc-900/60'"
+                  :class="saveTargetMode === 'byIndex' ? 'border-accent bg-accent-soft text-accent-ink' : 'border-line bg-cream-deep text-ink-soft hover:bg-line'"
                   :disabled="isGenerationActive"
                   type="button"
                   @click="saveTargetMode = 'byIndex'"
@@ -1002,7 +1023,7 @@ onMounted(() => {
                 </button>
                 <button
                   class="rounded-md border px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-60"
-                  :class="saveTargetMode === 'existing' ? 'border-blue-400/70 bg-blue-500/20 text-blue-100' : 'border-zinc-700/60 bg-zinc-900/30 text-zinc-200 hover:bg-zinc-900/60'"
+                  :class="saveTargetMode === 'existing' ? 'border-accent bg-accent-soft text-accent-ink' : 'border-line bg-cream-deep text-ink-soft hover:bg-line'"
                   :disabled="isGenerationActive"
                   type="button"
                   @click="saveTargetMode = 'existing'"
@@ -1011,7 +1032,7 @@ onMounted(() => {
                 </button>
                 <button
                   class="rounded-md border px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-60"
-                  :class="saveTargetMode === 'new' ? 'border-blue-400/70 bg-blue-500/20 text-blue-100' : 'border-zinc-700/60 bg-zinc-900/30 text-zinc-200 hover:bg-zinc-900/60'"
+                  :class="saveTargetMode === 'new' ? 'border-accent bg-accent-soft text-accent-ink' : 'border-line bg-cream-deep text-ink-soft hover:bg-line'"
                   :disabled="isGenerationActive"
                   type="button"
                   @click="saveTargetMode = 'new'"
@@ -1021,7 +1042,7 @@ onMounted(() => {
               </div>
               <div
                 v-if="saveTargetMode === 'byIndex'"
-                class="mt-2 text-[11px] text-zinc-400"
+                class="mt-2 text-[11px] text-muted"
               >
                 使用上方章节序号；已存在时覆盖同一章节，不存在时创建。
               </div>
@@ -1031,7 +1052,7 @@ onMounted(() => {
               >
                 <select
                   v-model="selectedChapterId"
-                  class="w-full rounded-md border border-zinc-700/60 bg-zinc-900/30 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-blue-400/70 md:w-auto"
+                  class="w-full rounded-md border border-line bg-cream-deep px-3 py-2 text-sm text-ink outline-none focus:border-accent md:w-auto"
                   :disabled="saveChaptersLoading || isGenerationActive"
                 >
                   <option value="">
@@ -1046,7 +1067,7 @@ onMounted(() => {
                   </option>
                 </select>
                 <button
-                  class="rounded-md border border-zinc-700/60 bg-zinc-900/30 px-3 py-2 text-xs font-semibold text-zinc-100 transition hover:bg-zinc-900/60 disabled:cursor-not-allowed disabled:opacity-60"
+                  class="rounded-md border border-line bg-cream-deep px-3 py-2 text-xs font-semibold text-ink transition hover:bg-line disabled:cursor-not-allowed disabled:opacity-60"
                   :disabled="saveChaptersLoading || isGenerationActive"
                   type="button"
                   @click="loadSaveChapters"
@@ -1056,13 +1077,13 @@ onMounted(() => {
               </div>
               <div
                 v-else
-                class="mt-2 text-[11px] text-zinc-400"
+                class="mt-2 text-[11px] text-muted"
               >
                 自动使用当前最大章节序号加一。
               </div>
               <div
                 v-if="saveChaptersError"
-                class="mt-2 text-[11px] text-red-200/80"
+                class="mt-2 text-[11px] text-red-600"
               >
                 {{ saveChaptersError }}
               </div>
@@ -1070,7 +1091,7 @@ onMounted(() => {
 
             <div class="mt-5 flex flex-wrap items-center gap-3">
               <button
-                class="inline-flex items-center justify-center rounded-md border border-zinc-700/60 bg-zinc-900/30 px-4 py-2 text-xs font-semibold text-zinc-100 transition hover:bg-zinc-900/60 disabled:cursor-not-allowed disabled:opacity-60"
+                class="inline-flex items-center justify-center rounded-md border border-line bg-cream-deep px-4 py-2 text-xs font-semibold text-ink transition hover:bg-line disabled:cursor-not-allowed disabled:opacity-60"
                 :disabled="previewLoading"
                 type="button"
                 @click="onPreview"
@@ -1079,7 +1100,7 @@ onMounted(() => {
               </button>
 
               <button
-                class="inline-flex items-center justify-center rounded-md bg-blue-500 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-400 disabled:cursor-not-allowed disabled:opacity-60"
+                class="inline-flex items-center justify-center rounded-md bg-accent px-4 py-2 text-xs font-semibold text-ink transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
                 :disabled="isGenerationActive || isOutlineSaving"
                 type="button"
                 @click="onGenerate"
@@ -1088,7 +1109,7 @@ onMounted(() => {
               </button>
 
               <button
-                class="inline-flex items-center justify-center rounded-md border border-red-500/40 bg-red-500/10 px-4 py-2 text-xs font-semibold text-red-200 transition hover:bg-red-500/15 disabled:cursor-not-allowed disabled:opacity-60"
+                class="inline-flex items-center justify-center rounded-md border border-red-500/40 bg-red-500/10 px-4 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-500/15 disabled:cursor-not-allowed disabled:opacity-60"
                 :disabled="generationState !== 'running'"
                 type="button"
                 @click="stopGenerate"
@@ -1097,7 +1118,7 @@ onMounted(() => {
               </button>
 
               <button
-                class="inline-flex items-center justify-center rounded-md border border-zinc-700/60 bg-zinc-900/30 px-4 py-2 text-xs font-semibold text-zinc-100 transition hover:bg-zinc-900/60 disabled:cursor-not-allowed disabled:opacity-60"
+                class="inline-flex items-center justify-center rounded-md border border-line bg-cream-deep px-4 py-2 text-xs font-semibold text-ink transition hover:bg-line disabled:cursor-not-allowed disabled:opacity-60"
                 :disabled="isGenerationActive"
                 type="button"
                 @click="clearOutput"
@@ -1107,42 +1128,42 @@ onMounted(() => {
             </div>
           </div>
 
-          <div class="rounded-lg border border-zinc-800/60 bg-[#111A2E] p-6">
-            <div class="text-sm font-semibold text-zinc-100">
+          <div class="rounded-lg border border-line bg-paper p-6">
+            <div class="text-sm font-semibold text-ink">
               生成输出
             </div>
 
             <div
               v-if="generateStatus"
-              class="mt-2 text-xs text-zinc-400"
+              class="mt-2 text-xs text-muted"
             >
               {{ generateStatus }}
             </div>
             <div
               v-if="generateError"
-              class="mt-3 rounded-md border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-200"
+              class="mt-3 rounded-md border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-700"
             >
               {{ generateError }}
             </div>
 
             <textarea
               v-model="output"
-              class="mt-4 min-h-80 w-full resize-y rounded-md border border-zinc-700/60 bg-zinc-900/30 px-3 py-2 text-sm text-zinc-100 outline-none"
+              class="mt-4 min-h-80 w-full resize-y rounded-md border border-line bg-cream-deep px-3 py-2 text-sm text-ink outline-none"
               placeholder="这里会实时显示 SSE 输出"
               readonly
             />
-            <div class="mt-2 text-[11px] text-zinc-400">
+            <div class="mt-2 text-[11px] text-muted">
               生成结果由后端直接保存；如需修改正文，请进入章节编辑页。
             </div>
             <div
               v-if="persistedMessage"
-              class="mt-3 rounded-md border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-200"
+              class="mt-3 rounded-md border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-700"
             >
               {{ persistedMessage }}
             </div>
             <button
               v-if="savedChapterId"
-              class="mt-3 rounded-md border border-zinc-700/60 bg-zinc-900/30 px-3 py-2 text-xs font-semibold text-zinc-100 transition hover:bg-zinc-900/60"
+              class="mt-3 rounded-md border border-line bg-cream-deep px-3 py-2 text-xs font-semibold text-ink transition hover:bg-line"
               type="button"
               @click="goEditSavedChapter"
             >
@@ -1152,27 +1173,27 @@ onMounted(() => {
         </div>
 
         <div class="space-y-4">
-          <div class="rounded-lg border border-zinc-800/60 bg-[#111A2E] p-6">
-            <div class="text-sm font-semibold text-zinc-100">
+          <div class="rounded-lg border border-line bg-paper p-6">
+            <div class="text-sm font-semibold text-ink">
               上下文预览
             </div>
 
             <div
               v-if="previewStatus"
-              class="mt-3 rounded-md border border-blue-400/20 bg-blue-500/10 p-3 text-xs text-blue-100"
+              class="mt-3 rounded-md border border-accent-soft bg-accent-soft p-3 text-xs text-accent-ink"
             >
               {{ previewStatus }}
             </div>
             <div
               v-if="previewError"
-              class="mt-3 rounded-md border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-200"
+              class="mt-3 rounded-md border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-700"
             >
               {{ previewError }}
             </div>
 
             <div
               v-else-if="!preview && !previewLoading"
-              class="mt-3 text-xs text-zinc-400"
+              class="mt-3 text-xs text-muted"
             >
               点击“预览上下文”生成场景卡与共创上下文。
             </div>
@@ -1183,12 +1204,12 @@ onMounted(() => {
             >
               <div
                 v-if="meta"
-                class="rounded-md border border-zinc-700/60 bg-zinc-900/20 p-3"
+                class="rounded-md border border-line bg-cream-deep p-3"
               >
-                <div class="text-xs font-semibold text-zinc-200">
+                <div class="text-xs font-semibold text-ink-soft">
                   生成上下文摘要
                 </div>
-                <div class="mt-2 grid gap-2 text-[11px] text-zinc-300 sm:grid-cols-3">
+                <div class="mt-2 grid gap-2 text-[11px] text-muted sm:grid-cols-3">
                   <span>连续批次起始：第 {{ meta.chapter_index }} 章</span>
                   <span>预计生成 {{ meta.chapter_count }} 章写作窗口</span>
                   <span>上下文 {{ meta.context_stats.context_lines }} 行 / 场景卡 {{ meta.context_stats.scene_card_lines }} 行</span>
@@ -1196,16 +1217,16 @@ onMounted(() => {
               </div>
 
               <div>
-                <div class="text-xs font-semibold text-zinc-200">
+                <div class="text-xs font-semibold text-ink-soft">
                   Full Outline
                 </div>
                 <textarea
                   v-model="preview.full_outline"
-                  class="mt-2 min-h-32 w-full resize-y rounded-md border border-zinc-700/60 bg-zinc-900/30 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-blue-400/70"
+                  class="mt-2 min-h-32 w-full resize-y rounded-md border border-line bg-cream-deep px-3 py-2 text-sm text-ink outline-none focus:border-accent"
                 />
                 <div class="mt-2 flex items-center gap-2">
                   <button
-                    class="rounded-md border border-blue-400/70 bg-blue-500/20 px-3 py-1.5 text-[11px] font-semibold text-blue-100 transition hover:bg-blue-500/30 disabled:cursor-not-allowed disabled:opacity-60"
+                    class="rounded-md border border-accent bg-accent-soft px-3 py-1.5 text-[11px] font-semibold text-accent-ink transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
                     :disabled="isOutlineSaving || isGenerationActive"
                     type="button"
                     @click="savePreviewOutline"
@@ -1214,29 +1235,29 @@ onMounted(() => {
                   </button>
                   <span
                     v-if="outlineSaveMessage"
-                    class="text-[11px] text-emerald-400/90"
+                    class="text-[11px] text-emerald-700"
                   >{{ outlineSaveMessage }}</span>
                 </div>
               </div>
 
               <div>
-                <div class="text-xs font-semibold text-zinc-200">
+                <div class="text-xs font-semibold text-ink-soft">
                   Scene Card
                 </div>
                 <textarea
                   :value="preview.scene_card"
-                  class="mt-2 min-h-40 w-full resize-y rounded-md border border-zinc-700/60 bg-zinc-900/30 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-blue-400/70"
+                  class="mt-2 min-h-40 w-full resize-y rounded-md border border-line bg-cream-deep px-3 py-2 text-sm text-ink outline-none focus:border-accent"
                   readonly
                 />
               </div>
 
               <div>
-                <div class="text-xs font-semibold text-zinc-200">
+                <div class="text-xs font-semibold text-ink-soft">
                   Context
                 </div>
                 <textarea
                   :value="preview.context"
-                  class="mt-2 min-h-56 w-full resize-y rounded-md border border-zinc-700/60 bg-zinc-900/30 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-blue-400/70"
+                  class="mt-2 min-h-56 w-full resize-y rounded-md border border-line bg-cream-deep px-3 py-2 text-sm text-ink outline-none focus:border-accent"
                   readonly
                 />
               </div>

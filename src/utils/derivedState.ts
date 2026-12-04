@@ -14,11 +14,11 @@ export function derivedStatusLabel(status: DerivedStatus): string {
 export function derivedStatusClass(status: DerivedStatus): string {
   switch (status) {
     case 'Ready':
-      return 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
+      return 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700'
     case 'Pending':
-      return 'border-amber-500/40 bg-amber-500/10 text-amber-200'
+      return 'border-amber-500/40 bg-amber-500/10 text-amber-700'
     case 'Failed':
-      return 'border-red-500/40 bg-red-500/10 text-red-200'
+      return 'border-red-500/40 bg-red-500/10 text-red-700'
   }
 }
 

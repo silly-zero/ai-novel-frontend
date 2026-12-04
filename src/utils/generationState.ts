@@ -123,7 +123,7 @@ export function reduceGenerationTerminal(terminal: GenerationTerminal): Generati
     state: terminal.status,
     status:
       success && persistedChapterIds.length > 1
-        ? `连续写作批次已保存 ${persistedChapterIds.length} 章；事件未完时可继续下一批`
+        ? terminal.message || `已保存 ${persistedChapterIds.length} 章`
         : success && persistedChapterId
           ? '生成并保存完成'
           : success

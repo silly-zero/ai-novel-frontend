@@ -13,5 +13,16 @@
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+
+  color-scheme: light;
+  color: #3a3128;
+  background-color: #fbf6ec;
+}
+
+html,
+body,
+#app {
+  background-color: #fbf6ec;
+  color: #3a3128;
 }
 

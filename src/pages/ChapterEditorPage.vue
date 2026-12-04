@@ -156,15 +156,15 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="min-h-screen bg-[#0B1220]">
+  <div class="min-h-screen bg-cream">
     <TopNav title="AI Novel Studio" />
 
     <div class="mx-auto max-w-6xl px-4 py-6">
       <div class="mb-4">
-        <div class="text-base font-semibold text-zinc-100">
+        <div class="text-base font-semibold text-ink">
           章节编辑
         </div>
-        <div class="mt-1 text-xs text-zinc-400">
+        <div class="mt-1 text-xs text-muted">
           chapter_id: {{ chapterId }}
         </div>
       </div>
@@ -173,10 +173,10 @@ onUnmounted(() => {
         v-if="errorMessage"
         class="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 p-4"
       >
-        <div class="text-sm font-semibold text-red-200">
+        <div class="text-sm font-semibold text-red-700">
           操作失败
         </div>
-        <div class="mt-1 break-words text-xs text-red-200/80">
+        <div class="mt-1 break-words text-xs text-red-600">
           {{ errorMessage }}
         </div>
       </div>
@@ -185,10 +185,10 @@ onUnmounted(() => {
         v-if="saveMessage"
         class="mb-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-4"
       >
-        <div class="text-sm font-semibold text-emerald-200">
+        <div class="text-sm font-semibold text-emerald-700">
           保存成功
         </div>
-        <div class="mt-1 break-words text-xs text-emerald-200/80">
+        <div class="mt-1 break-words text-xs text-emerald-700">
           {{ saveMessage }}
         </div>
       </div>
@@ -197,10 +197,10 @@ onUnmounted(() => {
         v-if="derivedRetryError"
         class="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 p-4"
       >
-        <div class="text-sm font-semibold text-red-200">
+        <div class="text-sm font-semibold text-red-700">
           派生任务重试失败
         </div>
-        <div class="mt-1 break-words text-xs text-red-200/80">
+        <div class="mt-1 break-words text-xs text-red-600">
           {{ derivedRetryError }}
         </div>
       </div>
@@ -209,18 +209,18 @@ onUnmounted(() => {
         v-if="derivedRetryMessage"
         class="mb-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-4"
       >
-        <div class="text-sm font-semibold text-emerald-200">
+        <div class="text-sm font-semibold text-emerald-700">
           {{ derivedRetryMessage }}
         </div>
       </div>
 
       <div
         v-if="isLoading"
-        class="rounded-lg border border-zinc-800/60 bg-[#111A2E] p-6"
+        class="rounded-lg border border-line bg-paper p-6"
       >
         <div class="animate-pulse">
-          <div class="h-5 w-56 rounded bg-zinc-800/60" />
-          <div class="mt-3 h-3 w-80 rounded bg-zinc-800/60" />
+          <div class="h-5 w-56 rounded bg-cream-deep" />
+          <div class="mt-3 h-3 w-80 rounded bg-cream-deep" />
         </div>
       </div>
 
@@ -228,13 +228,13 @@ onUnmounted(() => {
         v-else-if="item"
         class="space-y-4"
       >
-        <div class="rounded-lg border border-zinc-800/60 bg-[#111A2E] p-5">
+        <div class="rounded-lg border border-line bg-paper p-5">
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <div class="text-sm font-semibold text-zinc-100">
+              <div class="text-sm font-semibold text-ink">
                 派生任务
               </div>
-              <div class="mt-1 text-xs text-zinc-400">
+              <div class="mt-1 text-xs text-muted">
                 记忆、角色与世界设定处理状态；正文已保存，辅助数据失败时可以重试
               </div>
             </div>
@@ -247,7 +247,7 @@ onUnmounted(() => {
               </span>
               <button
                 v-if="item.derived_retryable"
-                class="rounded-md border border-blue-400/60 bg-blue-500/10 px-3 py-2 text-xs font-semibold text-blue-100 transition hover:bg-blue-500/20 disabled:cursor-not-allowed disabled:opacity-60"
+                class="rounded-md border border-accent bg-accent-soft px-3 py-2 text-xs font-semibold text-accent-ink transition hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-60"
                 :disabled="isRetryingDerived || isSaving"
                 type="button"
                 @click="onRetryDerived"
@@ -264,18 +264,18 @@ onUnmounted(() => {
             <div
               v-for="task in item.derived_tasks"
               :key="task.handler_key"
-              class="rounded-md border border-zinc-800/60 bg-zinc-900/20 p-3"
+              class="rounded-md border border-line bg-cream-deep p-3"
             >
               <div class="flex items-center justify-between gap-2">
-                <span class="text-xs font-semibold text-zinc-100">{{ derivedTaskLabel(task.handler_key) }}</span>
-                <span class="text-[11px] text-zinc-400">{{ derivedTaskStatusLabel(task.status) }}</span>
+                <span class="text-xs font-semibold text-ink">{{ derivedTaskLabel(task.handler_key) }}</span>
+                <span class="text-[11px] text-muted">{{ derivedTaskStatusLabel(task.status) }}</span>
               </div>
-              <div class="mt-1 text-[11px] text-zinc-500">
+              <div class="mt-1 text-[11px] text-muted">
                 尝试 {{ task.attempts }} 次
               </div>
               <div
                 v-if="task.last_error"
-                class="mt-2 max-h-28 overflow-y-auto whitespace-pre-wrap break-words text-[11px] text-red-200/80"
+                class="mt-2 max-h-28 overflow-y-auto whitespace-pre-wrap break-words text-[11px] text-red-600"
               >
                 {{ task.last_error }}
               </div>
@@ -283,44 +283,44 @@ onUnmounted(() => {
           </div>
           <div
             v-else
-            class="mt-4 text-xs text-zinc-500"
+            class="mt-4 text-xs text-muted"
           >
             当前章节没有派生任务明细
           </div>
         </div>
 
-        <div class="rounded-lg border border-zinc-800/60 bg-[#111A2E] p-6">
+        <div class="rounded-lg border border-line bg-paper p-6">
           <div class="grid gap-4 md:grid-cols-2">
             <div>
-              <div class="text-xs font-semibold text-zinc-200">
+              <div class="text-xs font-semibold text-ink-soft">
                 标题
               </div>
               <input
                 v-model="title"
-                class="mt-2 w-full rounded-md border border-zinc-700/60 bg-zinc-900/30 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-blue-400/70"
+                class="mt-2 w-full rounded-md border border-line bg-cream-deep px-3 py-2 text-sm text-ink outline-none focus:border-accent"
                 autocomplete="off"
               >
             </div>
 
             <div class="grid grid-cols-2 gap-4">
               <div>
-                <div class="text-xs font-semibold text-zinc-200">
+                <div class="text-xs font-semibold text-ink-soft">
                   序号
                 </div>
                 <input
                   v-model.number="order"
-                  class="mt-2 w-full rounded-md border border-zinc-700/60 bg-zinc-900/30 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-blue-400/70"
+                  class="mt-2 w-full rounded-md border border-line bg-cream-deep px-3 py-2 text-sm text-ink outline-none focus:border-accent"
                   type="number"
                   min="1"
                 >
               </div>
               <div>
-                <div class="text-xs font-semibold text-zinc-200">
+                <div class="text-xs font-semibold text-ink-soft">
                   状态
                 </div>
                 <select
                   v-model="status"
-                  class="mt-2 w-full rounded-md border border-zinc-700/60 bg-zinc-900/30 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-blue-400/70"
+                  class="mt-2 w-full rounded-md border border-line bg-cream-deep px-3 py-2 text-sm text-ink outline-none focus:border-accent"
                 >
                   <option value="Draft">
                     Draft
@@ -340,19 +340,19 @@ onUnmounted(() => {
           </div>
 
           <div class="mt-4">
-            <div class="text-xs font-semibold text-zinc-200">
+            <div class="text-xs font-semibold text-ink-soft">
               正文
             </div>
             <textarea
               v-model="content"
-              class="mt-2 min-h-[520px] w-full resize-y rounded-md border border-zinc-700/60 bg-zinc-900/30 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-blue-400/70"
+              class="mt-2 min-h-[520px] w-full resize-y rounded-md border border-line bg-cream-deep px-3 py-2 text-sm text-ink outline-none focus:border-accent"
               placeholder="在这里编辑章节内容"
             />
           </div>
 
           <div class="mt-5 flex flex-wrap items-center gap-3">
             <button
-              class="rounded-md bg-blue-500 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-400 disabled:cursor-not-allowed disabled:opacity-60"
+              class="rounded-md bg-accent px-4 py-2 text-xs font-semibold text-ink transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
               :disabled="isSaving || isRetryingDerived"
               type="button"
               @click="onSave"
@@ -361,7 +361,7 @@ onUnmounted(() => {
             </button>
 
             <button
-              class="rounded-md border border-zinc-700/60 bg-zinc-900/30 px-4 py-2 text-xs font-semibold text-zinc-100 transition hover:bg-zinc-900/60 disabled:cursor-not-allowed disabled:opacity-60"
+              class="rounded-md border border-line bg-cream-deep px-4 py-2 text-xs font-semibold text-ink transition hover:bg-line disabled:cursor-not-allowed disabled:opacity-60"
               :disabled="isRetryingDerived"
               type="button"
               @click="refresh"
@@ -370,7 +370,7 @@ onUnmounted(() => {
             </button>
 
             <button
-              class="rounded-md border border-red-500/40 bg-red-500/10 px-4 py-2 text-xs font-semibold text-red-200 transition hover:bg-red-500/15 disabled:cursor-not-allowed disabled:opacity-60"
+              class="rounded-md border border-red-500/40 bg-red-500/10 px-4 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-500/15 disabled:cursor-not-allowed disabled:opacity-60"
               :disabled="isSaving || isRetryingDerived"
               type="button"
               @click="onDelete"
@@ -379,7 +379,7 @@ onUnmounted(() => {
             </button>
 
             <button
-              class="rounded-md border border-zinc-700/60 bg-zinc-900/30 px-4 py-2 text-xs font-semibold text-zinc-100 transition hover:bg-zinc-900/60"
+              class="rounded-md border border-line bg-cream-deep px-4 py-2 text-xs font-semibold text-ink transition hover:bg-line"
               type="button"
               @click="backToReader"
             >
@@ -387,10 +387,10 @@ onUnmounted(() => {
             </button>
           </div>
 
-          <div class="mt-4 flex flex-wrap items-center gap-2 text-[11px] text-zinc-400">
-            <span class="rounded bg-zinc-900/50 px-2 py-0.5">novel_id: {{ item.novel_id }}</span>
-            <span class="rounded bg-zinc-900/50 px-2 py-0.5">字数: {{ item.word_count }}</span>
-            <span class="rounded bg-zinc-900/50 px-2 py-0.5">更新: {{ new Date(item.updated_at).toLocaleString() }}</span>
+          <div class="mt-4 flex flex-wrap items-center gap-2 text-[11px] text-muted">
+            <span class="rounded bg-cream-deep px-2 py-0.5">novel_id: {{ item.novel_id }}</span>
+            <span class="rounded bg-cream-deep px-2 py-0.5">字数: {{ item.word_count }}</span>
+            <span class="rounded bg-cream-deep px-2 py-0.5">更新: {{ new Date(item.updated_at).toLocaleString() }}</span>
           </div>
         </div>
       </div>

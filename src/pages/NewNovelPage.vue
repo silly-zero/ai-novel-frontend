@@ -65,15 +65,15 @@ async function onSubmit() {
 </script>
 
 <template>
-  <div class="min-h-screen bg-[#0B1220]">
+  <div class="min-h-screen bg-cream">
     <TopNav title="AI Novel Studio" />
 
     <div class="mx-auto max-w-6xl px-4 py-6">
       <div class="mb-4">
-        <div class="text-base font-semibold text-zinc-100">
+        <div class="text-base font-semibold text-ink">
           新建小说
         </div>
-        <div class="mt-1 text-xs text-zinc-400">
+        <div class="mt-1 text-xs text-muted">
           创建后会跳转到创作工作台
         </div>
       </div>
@@ -82,51 +82,51 @@ async function onSubmit() {
         v-if="errorMessage"
         class="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 p-4"
       >
-        <div class="text-sm font-semibold text-red-200">
+        <div class="text-sm font-semibold text-red-700">
           创建失败
         </div>
-        <div class="mt-1 break-words text-xs text-red-200/80">
+        <div class="mt-1 break-words text-xs text-red-600">
           {{ errorMessage }}
         </div>
       </div>
 
-      <div class="rounded-lg border border-zinc-800/60 bg-[#111A2E] p-6">
+      <div class="rounded-lg border border-line bg-paper p-6">
         <form
           class="space-y-4"
           @submit.prevent="onSubmit"
         >
           <div>
-            <div class="text-xs font-semibold text-zinc-200">
+            <div class="text-xs font-semibold text-ink-soft">
               书名
             </div>
             <input
               v-model="title"
-              class="mt-2 w-full rounded-md border border-zinc-700/60 bg-zinc-900/30 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-blue-400/70"
+              class="mt-2 w-full rounded-md border border-line bg-cream-deep px-3 py-2 text-sm text-ink outline-none focus:border-accent"
               placeholder="例如：戒指里的修仙录"
               autocomplete="off"
             >
           </div>
 
           <div>
-            <div class="text-xs font-semibold text-zinc-200">
+            <div class="text-xs font-semibold text-ink-soft">
               简介
             </div>
             <textarea
               v-model="description"
-              class="mt-2 min-h-24 w-full resize-y rounded-md border border-zinc-700/60 bg-zinc-900/30 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-blue-400/70"
+              class="mt-2 min-h-24 w-full resize-y rounded-md border border-line bg-cream-deep px-3 py-2 text-sm text-ink outline-none focus:border-accent"
               placeholder="一句话概括故事核心冲突"
             />
           </div>
 
           <div class="grid gap-4 md:grid-cols-2">
             <div>
-              <div class="text-xs font-semibold text-zinc-200">
+              <div class="text-xs font-semibold text-ink-soft">
                 小说类型
               </div>
               <input
                 v-model="novelType"
                 list="novel-types"
-                class="mt-2 w-full rounded-md border border-zinc-700/60 bg-zinc-900/30 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-blue-400/70"
+                class="mt-2 w-full rounded-md border border-line bg-cream-deep px-3 py-2 text-sm text-ink outline-none focus:border-accent"
                 placeholder="选择或输入，例如：玄幻"
                 autocomplete="off"
               >
@@ -140,12 +140,12 @@ async function onSubmit() {
             </div>
 
             <div>
-              <div class="text-xs font-semibold text-zinc-200">
+              <div class="text-xs font-semibold text-ink-soft">
                 额外标签（可选）
               </div>
               <input
                 v-model="extraTagsText"
-                class="mt-2 w-full rounded-md border border-zinc-700/60 bg-zinc-900/30 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-blue-400/70"
+                class="mt-2 w-full rounded-md border border-line bg-cream-deep px-3 py-2 text-sm text-ink outline-none focus:border-accent"
                 placeholder="用逗号分隔，例如：升级流, 热血"
                 autocomplete="off"
               >
@@ -156,7 +156,7 @@ async function onSubmit() {
                 <span
                   v-for="t in tags"
                   :key="t"
-                  class="rounded-md border border-zinc-700/60 bg-zinc-900/30 px-2 py-0.5 text-[11px] text-zinc-200"
+                  class="rounded-md border border-line bg-cream-deep px-2 py-0.5 text-[11px] text-ink-soft"
                 >
                   {{ t }}
                 </span>
@@ -166,7 +166,7 @@ async function onSubmit() {
 
           <div class="flex flex-wrap items-center gap-3 pt-2">
             <button
-              class="inline-flex items-center justify-center rounded-md bg-blue-500 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-400 disabled:cursor-not-allowed disabled:opacity-60"
+              class="inline-flex items-center justify-center rounded-md bg-accent px-4 py-2 text-xs font-semibold text-ink transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
               :disabled="isSubmitting"
               type="submit"
             >
@@ -174,7 +174,7 @@ async function onSubmit() {
             </button>
 
             <router-link
-              class="inline-flex items-center justify-center rounded-md border border-zinc-700/60 bg-zinc-900/30 px-4 py-2 text-xs font-semibold text-zinc-100 transition hover:bg-zinc-900/60"
+              class="inline-flex items-center justify-center rounded-md border border-line bg-cream-deep px-4 py-2 text-xs font-semibold text-ink transition hover:bg-line"
               :to="{ name: 'home' }"
             >
               返回列表

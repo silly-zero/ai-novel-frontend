@@ -107,8 +107,21 @@ describe('reduceGenerationTerminal', () => {
     })
   })
 
-  it('keeps failed and cancelled generations out of persisted state', () => {
-    expect(reduceGenerationTerminal({
+  it('prefers backend message when a long chapter is split into several', () => {
+    const result = reduceGenerationTerminal({
+      generation_id: 'generation-1',
+      status: 'success',
+      message: '因篇幅较长已自动拆为 2 章',
+      chapter_id: '11',
+      chapter_ids: ['11', '12'],
+      persisted: true,
+    })
+    expect(result.status).toBe('因篇幅较长已自动拆为 2 章')
+    expect(result.persistedChapterIds).toEqual(['11', '12'])
+    expect(result.persistedChapterId).toBe('11')
+  })
+
+  it('keeps failed and cancelled generations out of persisted state', () => {    expect(reduceGenerationTerminal({
       generation_id: 'generation-1',
       status: 'error',
       message: '模型断流',
