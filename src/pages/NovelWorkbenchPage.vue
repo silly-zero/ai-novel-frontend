@@ -608,6 +608,11 @@ onUnmounted(() => {
 })
 
 onMounted(() => {
+  const requestedChapter = Number(route.query.chapter)
+  if (Number.isInteger(requestedChapter) && requestedChapter > 0) {
+    chapterIndex.value = requestedChapter
+    saveTargetMode.value = 'byIndex'
+  }
   void loadNovel()
   void loadSaveChapters()
 })

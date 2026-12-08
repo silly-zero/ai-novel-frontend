@@ -481,8 +481,9 @@ export function updateChapter(id: string, payload: UpdateChapterRequest, signal?
   )
 }
 
-export function deleteChapter(id: string, signal?: AbortSignal) {
-  return apiDelete(`/api/v1/chapters/${encodeURIComponent(id)}`, {}, signal)
+export function deleteChapter(id: string, signal?: AbortSignal, options?: { resequence?: boolean }) {
+  const path = `/api/v1/chapters/${encodeURIComponent(id)}${options?.resequence ? '?resequence=true' : ''}`
+  return apiDelete(path, {}, signal)
 }
 
 export async function retryChapterDerived(id: string, signal?: AbortSignal): Promise<ChapterDerivedSnapshot> {

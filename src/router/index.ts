@@ -23,6 +23,11 @@ const routes = [
     component: NovelReaderPage,
   },
   {
+    path: '/novels/:novelId/chapters/new',
+    name: 'chapter-new',
+    component: ChapterEditorPage,
+  },
+  {
     path: '/chapters/:chapterId/edit',
     name: 'chapter-edit',
     component: ChapterEditorPage,

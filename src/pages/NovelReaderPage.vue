@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import TopNav from '@/components/TopNav.vue'
-import { createChapter, deleteChapter, getNovel, type ChapterItem, type NovelSummary } from '@/utils/api'
+import { deleteChapter, getNovel, retryChapterDerived, RetryChapterDerivedError, type ChapterItem, type NovelSummary } from '@/utils/api'
 import { derivedStatusClass, derivedStatusLabel } from '@/utils/derivedState'
 
 const route = useRoute()
@@ -22,6 +22,8 @@ const createLoading = ref(false)
 const createError = ref<string | null>(null)
 const deleteLoadingId = ref<string | null>(null)
 const deleteError = ref<string | null>(null)
+const retryingDerivedId = ref<string | null>(null)
+const derivedRetryError = ref<string | null>(null)
 
 const abort = new AbortController()
 
@@ -49,27 +51,22 @@ async function refresh() {
 
 async function onCreateChapter() {
   if (createLoading.value) return
-  createError.value = null
-  createLoading.value = true
-  try {
-    const res = await createChapter(novelId.value, {})
-    await router.push({ name: 'chapter-edit', params: { chapterId: res.item.id } })
-  } catch (err) {
-    createError.value = err instanceof Error ? err.message : '新建章节失败'
-  } finally {
-    createLoading.value = false
-  }
+  await router.push({ name: 'chapter-new', params: { novelId: novelId.value } })
 }
 
 async function onDeleteChapter(chapter: ChapterItem) {
   if (deleteLoadingId.value) return
-  const ok = window.confirm(`确认删除章节「${chapter.title || `第${chapter.order}章`}」？删除后不可恢复。`)
+  const hasSuccessor = chapters.value.some((c) => c.order > chapter.order)
+  const notice = hasSuccessor
+    ? '删除后，后续章节序号将整体前移，且会被标记为“待重新生成”（需重新生成该章才能继续往后写）。'
+    : '删除后不可恢复。'
+  const ok = window.confirm(`确认删除章节「${chapter.title || `第${chapter.order}章`}」？${notice}`)
   if (!ok) return
 
   deleteError.value = null
   deleteLoadingId.value = chapter.id
   try {
-    await deleteChapter(chapter.id, abort.signal)
+    await deleteChapter(chapter.id, abort.signal, { resequence: hasSuccessor })
     await refresh()
     if (activeChapterId.value === chapter.id) {
       activeChapterId.value = chapters.value[0]?.id ?? null
@@ -78,6 +75,37 @@ async function onDeleteChapter(chapter: ChapterItem) {
     deleteError.value = err instanceof Error ? err.message : '删除失败'
   } finally {
     deleteLoadingId.value = null
+  }
+}
+
+async function onRetryDerived(chapter: ChapterItem) {
+  if (retryingDerivedId.value) return
+  derivedRetryError.value = null
+  retryingDerivedId.value = chapter.id
+  try {
+    const snapshot = await retryChapterDerived(chapter.id, abort.signal)
+    const target = chapters.value.find((c) => c.id === chapter.id)
+    if (target) {
+      target.derived_status = snapshot.derived_status
+      target.derived_retryable = snapshot.derived_retryable
+      if (snapshot.derived_tasks) target.derived_tasks = snapshot.derived_tasks
+    }
+    if (snapshot.derived_status !== 'Ready') {
+      derivedRetryError.value = snapshot.error || '派生任务仍未完成，请稍后重试'
+    }
+  } catch (err) {
+    if (err instanceof RetryChapterDerivedError) {
+      const target = chapters.value.find((c) => c.id === chapter.id)
+      if (target) {
+        target.derived_status = err.snapshot.derived_status
+        target.derived_retryable = err.snapshot.derived_retryable
+      }
+      derivedRetryError.value = err.snapshot.error || err.message
+    } else {
+      derivedRetryError.value = err instanceof Error ? err.message : '派生任务重试失败'
+    }
+  } finally {
+    retryingDerivedId.value = null
   }
 }
 
@@ -248,20 +276,26 @@ onUnmounted(() => {
             </div>
 
             <div
-              v-else
-              class="space-y-2"
+              v-if="derivedRetryError"
+              class="mb-3 rounded-md border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-700"
             >
-              <button
+              {{ derivedRetryError }}
+            </div>
+
+            <div class="space-y-2">
+              <div
                 v-for="c in chapters"
                 :key="c.id"
-                class="w-full rounded-md border px-3 py-2 text-left text-xs transition"
+                class="w-full cursor-pointer rounded-md border px-3 py-2 text-left text-xs transition"
                 :class="
                   activeChapterId === c.id
                     ? 'border-accent bg-accent-soft text-ink'
                     : 'border-line bg-cream-deep text-ink-soft hover:bg-line'
                 "
-                type="button"
+                role="button"
+                tabindex="0"
                 @click="activeChapterId = c.id"
+                @keydown.enter="activeChapterId = c.id"
               >
                 <div class="flex items-center justify-between gap-2">
                   <div class="min-w-0 flex-1">
@@ -288,6 +322,23 @@ onUnmounted(() => {
                     编辑
                   </router-link>
                   <button
+                    v-if="c.derived_retryable"
+                    class="shrink-0 rounded-md border border-accent bg-accent-soft px-2 py-1 text-[11px] font-semibold text-accent-ink transition hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-60"
+                    :disabled="retryingDerivedId === c.id"
+                    type="button"
+                    @click.stop="() => { void onRetryDerived(c) }"
+                  >
+                    {{ retryingDerivedId === c.id ? '重试中...' : '重试辅助数据' }}
+                  </button>
+                  <router-link
+                    v-else-if="c.status === 'Stale'"
+                    class="shrink-0 rounded-md border border-accent bg-accent-soft px-2 py-1 text-[11px] font-semibold text-accent-ink transition hover:bg-accent-soft"
+                    :to="{ name: 'workbench', params: { novelId }, query: { chapter: String(c.order) } }"
+                    @click.stop
+                  >
+                    重新生成
+                  </router-link>
+                  <button
                     class="shrink-0 rounded-md border border-red-500/40 bg-red-500/10 px-2 py-1 text-[11px] font-semibold text-red-700 transition hover:bg-red-500/15 disabled:cursor-not-allowed disabled:opacity-60"
                     :disabled="deleteLoadingId === c.id"
                     type="button"
@@ -296,7 +347,7 @@ onUnmounted(() => {
                     {{ deleteLoadingId === c.id ? '删除中...' : '删除' }}
                   </button>
                 </div>
-              </button>
+              </div>
             </div>
           </div>
 

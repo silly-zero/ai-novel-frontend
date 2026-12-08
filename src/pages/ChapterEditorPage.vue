@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import TopNav from '@/components/TopNav.vue'
 import {
+  createChapter,
   deleteChapter,
   getChapter,
   retryChapterDerived,
@@ -22,6 +23,8 @@ const route = useRoute()
 const router = useRouter()
 
 const chapterId = computed(() => String(route.params.chapterId ?? ''))
+const novelId = computed(() => String(route.params.novelId ?? ''))
+const isNewMode = computed(() => !chapterId.value && !!novelId.value)
 
 const item = ref<ChapterItem | null>(null)
 const isLoading = ref(false)
@@ -89,7 +92,8 @@ async function onRetryDerived() {
 }
 
 async function onSave() {
-  if (!item.value || isSaving.value || isRetryingDerived.value) return
+  if (isSaving.value || isRetryingDerived.value) return
+  if (!isNewMode.value && !item.value) return
   isSaving.value = true
   errorMessage.value = null
   saveMessage.value = null
@@ -100,7 +104,18 @@ async function onSave() {
       status: status.value,
       order: order.value ?? undefined,
     }
-    const res = await updateChapter(item.value.id, payload, abort.signal)
+    if (isNewMode.value) {
+      const created = await createChapter(novelId.value, payload, abort.signal)
+      item.value = created.item
+      title.value = created.item.title
+      content.value = created.item.content
+      status.value = created.item.status
+      order.value = created.item.order
+      saveMessage.value = `已创建：${new Date(created.item.updated_at).toLocaleString()}`
+      await router.replace({ name: 'chapter-edit', params: { chapterId: created.item.id } })
+      return
+    }
+    const res = await updateChapter(item.value!.id, payload, abort.signal)
     item.value = res.item
     title.value = res.item.title
     content.value = res.item.content
@@ -138,15 +153,23 @@ async function onDelete() {
 }
 
 function backToReader() {
-  const novelId = item.value?.novel_id
-  if (!novelId) {
+  const targetNovelId = item.value?.novel_id || novelId.value
+  if (!targetNovelId) {
     void router.push({ name: 'home' })
     return
   }
-  void router.push({ name: 'novel-reader', params: { novelId } })
+  void router.push({ name: 'novel-reader', params: { novelId: targetNovelId } })
 }
 
 onMounted(() => {
+  if (isNewMode.value) {
+    item.value = null
+    title.value = ''
+    content.value = ''
+    status.value = 'Draft'
+    order.value = null
+    return
+  }
   void refresh()
 })
 
@@ -162,10 +185,13 @@ onUnmounted(() => {
     <div class="mx-auto max-w-6xl px-4 py-6">
       <div class="mb-4">
         <div class="text-base font-semibold text-ink">
-          章节编辑
+          {{ isNewMode ? '新建章节' : '章节编辑' }}
         </div>
-        <div class="mt-1 text-xs text-muted">
+        <div v-if="!isNewMode" class="mt-1 text-xs text-muted">
           chapter_id: {{ chapterId }}
+        </div>
+        <div v-else class="mt-1 text-xs text-muted">
+          填写标题与正文后保存，才会真正创建章节
         </div>
       </div>
 
@@ -225,10 +251,10 @@ onUnmounted(() => {
       </div>
 
       <div
-        v-else-if="item"
+        v-else
         class="space-y-4"
       >
-        <div class="rounded-lg border border-line bg-paper p-5">
+        <div v-if="item" class="rounded-lg border border-line bg-paper p-5">
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div class="text-sm font-semibold text-ink">
@@ -361,6 +387,7 @@ onUnmounted(() => {
             </button>
 
             <button
+              v-if="!isNewMode"
               class="rounded-md border border-line bg-cream-deep px-4 py-2 text-xs font-semibold text-ink transition hover:bg-line disabled:cursor-not-allowed disabled:opacity-60"
               :disabled="isRetryingDerived"
               type="button"
@@ -370,6 +397,7 @@ onUnmounted(() => {
             </button>
 
             <button
+              v-if="!isNewMode"
               class="rounded-md border border-red-500/40 bg-red-500/10 px-4 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-500/15 disabled:cursor-not-allowed disabled:opacity-60"
               :disabled="isSaving || isRetryingDerived"
               type="button"
@@ -387,7 +415,10 @@ onUnmounted(() => {
             </button>
           </div>
 
-          <div class="mt-4 flex flex-wrap items-center gap-2 text-[11px] text-muted">
+          <div
+            v-if="item"
+            class="mt-4 flex flex-wrap items-center gap-2 text-[11px] text-muted"
+          >
             <span class="rounded bg-cream-deep px-2 py-0.5">novel_id: {{ item.novel_id }}</span>
             <span class="rounded bg-cream-deep px-2 py-0.5">字数: {{ item.word_count }}</span>
             <span class="rounded bg-cream-deep px-2 py-0.5">更新: {{ new Date(item.updated_at).toLocaleString() }}</span>
