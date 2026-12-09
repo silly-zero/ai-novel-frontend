@@ -23,6 +23,20 @@ describe('reduceGenerationEvent', () => {
       false,
     )
     expect(meta.meta).toEqual({ chapter_index: 2, chapter_id: null, context_stats: { context_lines: 4, scene_card_lines: 2 } })
+    expect(meta.clearOutput).toBe(true)
+    expect(meta.error).toBeNull()
+
+    const segmentMeta = reduceGenerationEvent(
+      event('context_meta', { chapter_index: 8, chapter_count: 3, segment: 2 }),
+      'running',
+      false,
+    )
+    expect(segmentMeta.meta).toEqual({
+      chapter_index: 8,
+      chapter_id: null,
+      chapter_count: 3,
+      context_stats: { context_lines: 0, scene_card_lines: 0 },
+    })
 
     let output = ''
     for (const token of ['第一段', '第二段']) {

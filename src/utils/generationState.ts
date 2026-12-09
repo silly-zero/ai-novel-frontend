@@ -40,10 +40,17 @@ function parseGenerationContextMeta(value: unknown): GenerationContextMeta {
     }
   }
   const stats = meta.context_stats
-  if (!stats || typeof stats !== 'object' || Array.isArray(stats)) throw new Error('生成上下文摘要格式无效')
-  const contextStats = stats as Record<string, unknown>
-  if (![contextStats.context_lines, contextStats.scene_card_lines].every(value => Number.isSafeInteger(value) && (value as number) >= 0)) throw new Error('生成上下文统计格式无效')
-  return { chapter_index: meta.chapter_index as number, chapter_id: meta.chapter_id as string | null, context_stats: { context_lines: contextStats.context_lines as number, scene_card_lines: contextStats.scene_card_lines as number } }
+  const contextStats = stats && typeof stats === 'object' && !Array.isArray(stats)
+    ? stats as Record<string, unknown>
+    : {}
+  return {
+    chapter_index: meta.chapter_index as number,
+    chapter_id: typeof meta.chapter_id === 'string' ? meta.chapter_id : null,
+    context_stats: {
+      context_lines: Number.isSafeInteger(contextStats.context_lines) && (contextStats.context_lines as number) >= 0 ? contextStats.context_lines as number : 0,
+      scene_card_lines: Number.isSafeInteger(contextStats.scene_card_lines) && (contextStats.scene_card_lines as number) >= 0 ? contextStats.scene_card_lines as number : 0,
+    },
+  }
 }
 function stageStatusText(stage: string): string {
   switch (stage) {
@@ -80,7 +87,7 @@ export function reduceGenerationEvent(
     if (!parsed || Array.isArray(parsed) || typeof parsed !== 'object') {
       throw new Error('生成上下文元数据格式无效')
     }
-    return { meta: parseGenerationContextMeta(parsed) }
+    return { meta: parseGenerationContextMeta(parsed), clearOutput: true, error: null }
   }
 
   if (event.event === 'retry') {
@@ -100,7 +107,10 @@ export function reduceGenerationEvent(
     const parsed = JSON.parse(event.data || '{}') as { stage?: unknown }
     const stage = typeof parsed.stage === 'string' ? parsed.stage : ''
     if (state === 'cancelling') return {}
-    return { status: stageStatusText(stage) }
+    const base = stageStatusText(stage)
+    const parsedMeta = JSON.parse(event.data || '{}') as { segment?: unknown }
+    void parsedMeta
+    return { status: base }
   }
 
   const parsed = JSON.parse(event.data || '{}') as { token?: unknown }

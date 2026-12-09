@@ -1184,6 +1184,20 @@ onMounted(() => {
             </div>
 
             <div
+              v-if="meta && isGenerationActive"
+              class="mt-3 rounded-md border border-accent bg-accent-soft p-3 text-xs text-accent-ink"
+            >
+              <div class="font-semibold">
+                连续批次进行中
+              </div>
+              <div class="mt-1 text-[11px]">
+                <span v-if="meta.chapter_count">预计 {{ meta.chapter_count }} 章写作窗口</span>
+                <span v-if="meta.chapter_count"> · </span>
+                <span>当前推进至第 {{ meta.chapter_index }} 章</span>
+              </div>
+            </div>
+
+            <div
               v-if="previewStatus"
               class="mt-3 rounded-md border border-accent-soft bg-accent-soft p-3 text-xs text-accent-ink"
             >
