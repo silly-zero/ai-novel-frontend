@@ -154,7 +154,7 @@ export function reduceGenerationTerminal(terminal: GenerationTerminal): Generati
           : success
             ? '生成完成'
           : persistedError
-            ? '正文已保存，派生处理未完成'
+            ? terminal.message || '正文已保存，派生处理未完成'
             : terminal.status === 'cancelled'
               ? '生成已取消，正文未保存'
               : '生成失败，正文未保存',

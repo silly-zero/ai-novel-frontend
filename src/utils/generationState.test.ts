@@ -130,12 +130,27 @@ describe('reduceGenerationTerminal', () => {
       persisted: true,
     })).toEqual({
       state: 'error',
-      status: '正文已保存，派生处理未完成',
+      status: '派生失败',
       error: '派生失败',
       hasGenerated: true,
       persistedChapterId: '11',
       persistedChapterIds: ['11'],
     })
+  })
+
+  it('keeps partial batch chapters when a later chapter fails', () => {
+    const result = reduceGenerationTerminal({
+      generation_id: 'generation-1',
+      status: 'error',
+      message: '第 3 章生成失败，已保存前 2 章；可重试继续后续章节',
+      chapter_id: '11',
+      chapter_ids: ['11', '12'],
+      persisted: true,
+    })
+    expect(result.state).toBe('error')
+    expect(result.status).toBe('第 3 章生成失败，已保存前 2 章；可重试继续后续章节')
+    expect(result.hasGenerated).toBe(true)
+    expect(result.persistedChapterIds).toEqual(['11', '12'])
   })
 
   it('prefers backend message when a long chapter is split into several', () => {

@@ -594,7 +594,7 @@ async function onGenerate() {
       : terminalUpdate.persistedChapterId
         ? terminal.status === 'success'
           ? `正文已保存到章节 ${terminalUpdate.persistedChapterId}`
-          : `正文已保存到章节 ${terminalUpdate.persistedChapterId}，请前往编辑页处理派生失败`
+          : terminal.message || `正文已保存到章节 ${terminalUpdate.persistedChapterId}，请前往编辑页处理派生失败`
         : null
     if (terminalUpdate.persistedChapterId) {
       await loadSaveChapters()
