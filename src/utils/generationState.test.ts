@@ -37,6 +37,9 @@ describe('reduceGenerationEvent', () => {
       chapter_count: 3,
       context_stats: { context_lines: 0, scene_card_lines: 0 },
     })
+    // 连续批次进入新章节时不清屏，而是标记章节分隔，保留前面章节的正文。
+    expect(segmentMeta.clearOutput).toBeUndefined()
+    expect(segmentMeta.chapterStart).toEqual({ chapterIndex: 8, chapterCount: 3 })
 
     let output = ''
     for (const token of ['第一段', '第二段']) {
@@ -66,6 +69,20 @@ describe('reduceGenerationEvent', () => {
       true,
     )
     expect(update).toEqual({ clearOutput: true })
+  })
+
+  it('truncates only the current chapter on retry in batch mode', () => {
+    const update = reduceGenerationEvent(
+      event('retry', { retry_count: 2, critique: '补充冲突' }),
+      'running',
+      false,
+      true,
+    )
+    expect(update).toEqual({
+      truncateCurrentChapter: true,
+      status: '审查未通过，开始第 2 次重写',
+      error: '重写原因：补充冲突',
+    })
   })
 
   it('maps stage events to readable progress without touching output', () => {

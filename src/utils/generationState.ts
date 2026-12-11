@@ -7,6 +7,10 @@ export type GenerationEventUpdate = {
   meta?: GenerationContextMeta
   appendToken?: string
   clearOutput?: boolean
+  // chapterStart 表示连续生成进入新的一段（新章节），页面应保留已有正文并插入章节分隔。
+  chapterStart?: { chapterIndex: number; chapterCount: number }
+  // truncateCurrentChapter 表示重写当前章节，页面只应丢弃当前章节已流出的正文，保留之前章节。
+  truncateCurrentChapter?: boolean
   status?: string
   error?: string | null
 }
@@ -66,6 +70,7 @@ export function reduceGenerationEvent(
   event: GenerateStreamEvent,
   state: GenerationUIState,
   cancelRequested: boolean,
+  batchMode = false,
 ): GenerationEventUpdate {
   if (event.event === 'start') {
     const parsed = JSON.parse(event.data || '{}') as { generation_id?: unknown; message?: unknown }
@@ -87,12 +92,22 @@ export function reduceGenerationEvent(
     if (!parsed || Array.isArray(parsed) || typeof parsed !== 'object') {
       throw new Error('生成上下文元数据格式无效')
     }
-    return { meta: parseGenerationContextMeta(parsed), clearOutput: true, error: null }
+    const parsedMeta = parseGenerationContextMeta(parsed)
+    // 连续批次每段都会重发 context_meta：不清屏，改为标记新章节开始，保留前面章节的流式正文。
+    if (parsedMeta.chapter_count !== undefined && parsedMeta.chapter_count >= 2) {
+      return {
+        meta: parsedMeta,
+        chapterStart: { chapterIndex: parsedMeta.chapter_index, chapterCount: parsedMeta.chapter_count },
+        error: null,
+      }
+    }
+    return { meta: parsedMeta, clearOutput: true, error: null }
   }
 
   if (event.event === 'retry') {
     const parsed = JSON.parse(event.data || '{}') as { retry_count?: unknown; critique?: unknown }
-    const update: GenerationEventUpdate = { clearOutput: true }
+    // 连续批次只丢弃当前章节的草稿，前面的章节保留；单章生成仍是整屏清空。
+    const update: GenerationEventUpdate = batchMode ? { truncateCurrentChapter: true } : { clearOutput: true }
     if (state !== 'cancelling') {
       const retryCount = typeof parsed.retry_count === 'number' ? parsed.retry_count : 1
       update.status = `审查未通过，开始第 ${retryCount} 次重写`

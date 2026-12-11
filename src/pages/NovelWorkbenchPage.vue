@@ -28,6 +28,8 @@ const router = useRouter()
 const novelId = computed(() => String(route.params.novelId ?? ''))
 
 const chapterIndex = ref(1)
+// chapterIndexTouched 标记用户是否已手动指定章节序号（或被 query 指定），避免自动默认值覆盖用户输入。
+const chapterIndexTouched = ref(false)
 const outlineStart = ref<number | undefined>(undefined)
 const outlineEnd = ref<number | undefined>(undefined)
 const idea = ref('')
@@ -56,6 +58,8 @@ const previewStatus = ref<string | null>(null)
 
 const meta = ref<GenerationContextMeta | null>(null)
 const output = ref('')
+// outputChapterStart 记录当前章节正文在 output 中的起始位置，重写当前章节时只截断到这里。
+let outputChapterStart = 0
 const generationState = ref<GenerationUIState>('idle')
 const generationPreparing = ref(false)
 const isGenerationActive = computed(
@@ -404,6 +408,7 @@ function abortGenerationTransport() {
 
 function clearOutput() {
   output.value = ''
+  outputChapterStart = 0
   meta.value = null
   generateError.value = null
   generateStatus.value = null
@@ -468,6 +473,11 @@ async function loadSaveChapters(): Promise<boolean> {
     saveChapters.value = chapters
     if (!chapters.some(chapter => chapter.id === selectedChapterId.value)) {
       selectedChapterId.value = chapters[0]?.id ?? ''
+    }
+    // 未指定章节、且用户尚未手动改过序号时，默认续到“新章节”：最大序号 + 1，避免默认从第 1 章覆盖旧章。
+    if (!chapterIndexTouched.value) {
+      const maxOrder = chapters.reduce((max, chapter) => Math.max(max, chapter.order ?? 0), 0)
+      chapterIndex.value = maxOrder + 1
     }
     return true
   } catch (err) {
@@ -536,6 +546,7 @@ async function onGenerate() {
 
   abortGenerationTransport()
   output.value = ''
+  outputChapterStart = 0
   generationState.value = 'running'
   generationId.value = null
   generationNovelId.value = String(params.novel_id)
@@ -548,15 +559,25 @@ async function onGenerate() {
   generateAbort.value = controller
 
   try {
+    const batchMode = Number(params.event_chapter_count ?? 0) >= 2
     const terminal = await streamGenerateChapter(params, controller.signal, (event) => {
       if (generateAbort.value !== controller) return
-      const update = reduceGenerationEvent(event, generationState.value, cancelRequested.value)
+      const update = reduceGenerationEvent(event, generationState.value, cancelRequested.value, batchMode)
       if (update.generationId !== undefined) {
         generationId.value = update.generationId
         void requestGenerationCancel(controller)
       }
       if (update.meta !== undefined) meta.value = update.meta
-      if (update.clearOutput) output.value = ''
+      if (update.clearOutput) {
+        output.value = ''
+        outputChapterStart = 0
+      }
+      if (update.chapterStart) {
+        const separator = `\n\n━━━━━━ 第 ${update.chapterStart.chapterIndex} 章 ━━━━━━\n\n`
+        output.value = output.value.trim() ? `${output.value.replace(/\s+$/, '')}${separator}` : separator.trimStart()
+        outputChapterStart = output.value.length
+      }
+      if (update.truncateCurrentChapter) output.value = output.value.slice(0, outputChapterStart)
       if (update.appendToken !== undefined) output.value += update.appendToken
       if (update.status !== undefined) generateStatus.value = update.status
       if (update.error !== undefined) generateError.value = update.error
@@ -611,6 +632,7 @@ onMounted(() => {
   const requestedChapter = Number(route.query.chapter)
   if (Number.isInteger(requestedChapter) && requestedChapter > 0) {
     chapterIndex.value = requestedChapter
+    chapterIndexTouched.value = true
     saveTargetMode.value = 'byIndex'
   }
   void loadNovel()
@@ -902,6 +924,7 @@ onMounted(() => {
                   type="number"
                   min="1"
                   :disabled="isGenerationActive"
+                  @input="chapterIndexTouched = true"
                 >
               </div>
 
