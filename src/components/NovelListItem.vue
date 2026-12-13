@@ -1,13 +1,20 @@
 <script setup lang="ts">
 import { BookOpen, ChevronRight, Trash2 } from 'lucide-vue-next'
 import type { NovelSummary } from '@/utils/api'
+import { confirmAction } from '@/utils/confirm'
 
 const props = defineProps<{ item: NovelSummary; deleting?: boolean }>()
 const emit = defineEmits<{ remove: [] }>()
 
-function requestRemove() {
+async function requestRemove() {
   if (props.deleting) return
-  if (!window.confirm(`确认删除小说「${props.item.title}」？删除后不可恢复。`)) return
+  const ok = await confirmAction({
+    title: '删除小说',
+    message: `确认删除小说「${props.item.title}」？`,
+    detail: '删除后不可恢复，包含全部章节与派生数据。',
+    tone: 'danger',
+  })
+  if (!ok) return
   emit('remove')
 }
 </script>

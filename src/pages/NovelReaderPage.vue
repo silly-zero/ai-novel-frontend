@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import TopNav from '@/components/TopNav.vue'
 import { deleteChapter, getNovel, retryChapterDerived, RetryChapterDerivedError, type ChapterItem, type NovelSummary } from '@/utils/api'
 import { derivedStatusClass, derivedStatusLabel } from '@/utils/derivedState'
+import { confirmAction } from '@/utils/confirm'
 
 const route = useRoute()
 const router = useRouter()
@@ -60,7 +61,12 @@ async function onDeleteChapter(chapter: ChapterItem) {
   const notice = hasSuccessor
     ? '删除后，后续章节序号将整体前移，且会被标记为“待重新生成”（需重新生成该章才能继续往后写）。'
     : '删除后不可恢复。'
-  const ok = window.confirm(`确认删除章节「${chapter.title || `第${chapter.order}章`}」？${notice}`)
+  const ok = await confirmAction({
+    title: '删除章节',
+    message: `确认删除「${chapter.title || `第${chapter.order}章`}」？`,
+    detail: notice,
+    tone: 'danger',
+  })
   if (!ok) return
 
   deleteError.value = null

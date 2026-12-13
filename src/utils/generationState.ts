@@ -122,10 +122,7 @@ export function reduceGenerationEvent(
     const parsed = JSON.parse(event.data || '{}') as { stage?: unknown }
     const stage = typeof parsed.stage === 'string' ? parsed.stage : ''
     if (state === 'cancelling') return {}
-    const base = stageStatusText(stage)
-    const parsedMeta = JSON.parse(event.data || '{}') as { segment?: unknown }
-    void parsedMeta
-    return { status: base }
+    return { status: stageStatusText(stage) }
   }
 
   const parsed = JSON.parse(event.data || '{}') as { token?: unknown }

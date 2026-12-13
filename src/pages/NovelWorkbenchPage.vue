@@ -22,6 +22,7 @@ import {
 } from '@/utils/generationState'
 import type { GenerationUIState } from '@/utils/generationState'
 import { resolveGenerationTarget, type GenerationTargetMode } from '@/utils/generationTarget'
+import { confirmAction } from '@/utils/confirm'
 
 const route = useRoute()
 const router = useRouter()
@@ -533,10 +534,24 @@ async function onGenerate() {
       return
     }
     if (target.overwrites || eventChapterCount.value > 0) {
-      const message = eventChapterCount.value > 0
-        ? `从第 ${target.chapterIndex} 章开始生成预计 ${eventChapterCount.value} 章连续写作批次？已有章节可能被覆盖，事件未完时可在下一批继续。`
-        : '确认覆盖该章节内容？'
-      if (!window.confirm(message)) return
+      const batch = eventChapterCount.value > 0
+      const ok = await confirmAction(
+        batch
+          ? {
+              title: '开始连续写作批次',
+              message: `从第 ${target.chapterIndex} 章开始，预计连续生成 ${eventChapterCount.value} 章。`,
+              detail: '若起始章节已有正文，将被本批次覆盖。事件未写完时，可在下一批从结尾继续。',
+              confirmText: '开始生成',
+            }
+          : {
+              title: '覆盖该章节？',
+              message: `第 ${target.chapterIndex} 章已有正文，生成结果将直接覆盖现有内容。`,
+              detail: '此操作不可撤销。',
+              tone: 'danger',
+              confirmText: '覆盖生成',
+            },
+      )
+      if (!ok) return
     }
     params = buildPersistedChapterParams(target.chapterId, target.chapterIndex)
   } finally {

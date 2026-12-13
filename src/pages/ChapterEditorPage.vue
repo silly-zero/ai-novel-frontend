@@ -18,6 +18,7 @@ import {
   derivedTaskLabel,
   derivedTaskStatusLabel,
 } from '@/utils/derivedState'
+import { confirmAction } from '@/utils/confirm'
 
 const route = useRoute()
 const router = useRouter()
@@ -131,7 +132,12 @@ async function onSave() {
 
 async function onDelete() {
   if (!item.value || isSaving.value || isRetryingDerived.value) return
-  const ok = window.confirm('确认删除该章节？删除后不可恢复。')
+  const ok = await confirmAction({
+    title: '删除章节',
+    message: '确认删除该章节？',
+    detail: '删除后不可恢复。',
+    tone: 'danger',
+  })
   if (!ok) return
 
   isSaving.value = true
