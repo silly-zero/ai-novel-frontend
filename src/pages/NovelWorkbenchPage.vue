@@ -2,6 +2,8 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import TopNav from '@/components/TopNav.vue'
+import GenerationOutputCard from '@/components/GenerationOutputCard.vue'
+import ContextPreviewCard from '@/components/ContextPreviewCard.vue'
 import {
   APIResponseError,
   APITimeoutError,
@@ -1171,155 +1173,28 @@ onMounted(() => {
             </div>
           </div>
 
-          <div class="rounded-lg border border-line bg-paper p-6">
-            <div class="text-sm font-semibold text-ink">
-              生成输出
-            </div>
-
-            <div
-              v-if="generateStatus"
-              class="mt-2 text-xs text-muted"
-            >
-              {{ generateStatus }}
-            </div>
-            <div
-              v-if="generateError"
-              class="mt-3 rounded-md border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-700"
-            >
-              {{ generateError }}
-            </div>
-
-            <textarea
-              v-model="output"
-              class="mt-4 min-h-80 w-full resize-y rounded-md border border-line bg-cream-deep px-3 py-2 text-sm text-ink outline-none"
-              placeholder="这里会实时显示 SSE 输出"
-              readonly
-            />
-            <div class="mt-2 text-[11px] text-muted">
-              生成结果由后端直接保存；如需修改正文，请进入章节编辑页。
-            </div>
-            <div
-              v-if="persistedMessage"
-              class="mt-3 rounded-md border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-700"
-            >
-              {{ persistedMessage }}
-            </div>
-            <button
-              v-if="savedChapterId"
-              class="mt-3 rounded-md border border-line bg-cream-deep px-3 py-2 text-xs font-semibold text-ink transition hover:bg-line"
-              type="button"
-              @click="goEditSavedChapter"
-            >
-              去编辑已保存章节
-            </button>
-          </div>
+          <GenerationOutputCard
+            :output="output"
+            :generate-status="generateStatus"
+            :generate-error="generateError"
+            :persisted-message="persistedMessage"
+            :saved-chapter-id="savedChapterId"
+            @edit-saved="goEditSavedChapter"
+          />
         </div>
 
         <div class="space-y-4">
-          <div class="rounded-lg border border-line bg-paper p-6">
-            <div class="text-sm font-semibold text-ink">
-              上下文预览
-            </div>
-
-            <div
-              v-if="meta && isGenerationActive"
-              class="mt-3 rounded-md border border-accent bg-accent-soft p-3 text-xs text-accent-ink"
-            >
-              <div class="font-semibold">
-                连续批次进行中
-              </div>
-              <div class="mt-1 text-[11px]">
-                <span v-if="meta.chapter_count">预计 {{ meta.chapter_count }} 章写作窗口</span>
-                <span v-if="meta.chapter_count"> · </span>
-                <span>当前推进至第 {{ meta.chapter_index }} 章</span>
-              </div>
-            </div>
-
-            <div
-              v-if="previewStatus"
-              class="mt-3 rounded-md border border-accent-soft bg-accent-soft p-3 text-xs text-accent-ink"
-            >
-              {{ previewStatus }}
-            </div>
-            <div
-              v-if="previewError"
-              class="mt-3 rounded-md border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-700"
-            >
-              {{ previewError }}
-            </div>
-
-            <div
-              v-else-if="!preview && !previewLoading"
-              class="mt-3 text-xs text-muted"
-            >
-              点击“预览上下文”生成场景卡与共创上下文。
-            </div>
-
-            <div
-              v-else-if="preview"
-              class="mt-4 space-y-4"
-            >
-              <div
-                v-if="meta"
-                class="rounded-md border border-line bg-cream-deep p-3"
-              >
-                <div class="text-xs font-semibold text-ink-soft">
-                  生成上下文摘要
-                </div>
-                <div class="mt-2 grid gap-2 text-[11px] text-muted sm:grid-cols-3">
-                  <span>连续批次起始：第 {{ meta.chapter_index }} 章</span>
-                  <span>预计生成 {{ meta.chapter_count }} 章写作窗口</span>
-                  <span>上下文 {{ meta.context_stats.context_lines }} 行 / 场景卡 {{ meta.context_stats.scene_card_lines }} 行</span>
-                </div>
-              </div>
-
-              <div>
-                <div class="text-xs font-semibold text-ink-soft">
-                  Full Outline
-                </div>
-                <textarea
-                  v-model="preview.full_outline"
-                  class="mt-2 min-h-32 w-full resize-y rounded-md border border-line bg-cream-deep px-3 py-2 text-sm text-ink outline-none focus:border-accent"
-                />
-                <div class="mt-2 flex items-center gap-2">
-                  <button
-                    class="rounded-md border border-accent bg-accent-soft px-3 py-1.5 text-[11px] font-semibold text-accent-ink transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
-                    :disabled="isOutlineSaving || isGenerationActive"
-                    type="button"
-                    @click="savePreviewOutline"
-                  >
-                    {{ isOutlineSaving ? '保存中...' : '将此大纲保存到小说' }}
-                  </button>
-                  <span
-                    v-if="outlineSaveMessage"
-                    class="text-[11px] text-emerald-700"
-                  >{{ outlineSaveMessage }}</span>
-                </div>
-              </div>
-
-              <div>
-                <div class="text-xs font-semibold text-ink-soft">
-                  Scene Card
-                </div>
-                <textarea
-                  :value="preview.scene_card"
-                  class="mt-2 min-h-40 w-full resize-y rounded-md border border-line bg-cream-deep px-3 py-2 text-sm text-ink outline-none focus:border-accent"
-                  readonly
-                />
-              </div>
-
-              <div>
-                <div class="text-xs font-semibold text-ink-soft">
-                  Context
-                </div>
-                <textarea
-                  :value="preview.context"
-                  class="mt-2 min-h-56 w-full resize-y rounded-md border border-line bg-cream-deep px-3 py-2 text-sm text-ink outline-none focus:border-accent"
-                  readonly
-                />
-              </div>
-            </div>
-          </div>
+          <ContextPreviewCard
+            v-model:preview="preview"
+            :meta="meta"
+            :preview-loading="previewLoading"
+            :preview-status="previewStatus"
+            :preview-error="previewError"
+            :is-generation-active="isGenerationActive"
+            :is-outline-saving="isOutlineSaving"
+            :outline-save-message="outlineSaveMessage"
+            @save-outline="savePreviewOutline"
+          />
         </div>
       </div>
     </div>
