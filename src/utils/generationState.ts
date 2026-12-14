@@ -58,6 +58,8 @@ function parseGenerationContextMeta(value: unknown): GenerationContextMeta {
 }
 function stageStatusText(stage: string): string {
   switch (stage) {
+    case 'context_preparation':
+      return '正在检索角色、世界观与前情资料…'
     case 'writer':
       return '正在撰写正文…'
     case 'reviewer':
