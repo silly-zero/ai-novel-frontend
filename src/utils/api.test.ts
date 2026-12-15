@@ -5,6 +5,7 @@ import {
   RetryChapterDerivedError,
   listChapters,
   deleteNovel,
+  patchOutlinePhase,
   previewContext,
   retryChapterDerived,
   streamGenerateChapter,
@@ -310,5 +311,62 @@ describe('streamGenerateChapter', () => {
       new AbortController().signal,
       () => undefined,
     )).rejects.toThrow('生成终态与当前任务不匹配')
+  })
+})
+
+describe('outline phase save', () => {
+  it('returns the synced outline rendered from phases', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      item: {
+        id: 'legacy-phase-1',
+        ordinal: 1,
+        title: '开局',
+        goal: '新目标',
+        events: ['事件一', '事件二'],
+        causal_hook: '牵引',
+        end_state: '终点',
+        status: 'planned',
+        version: 2,
+      },
+      outline: '阶段1｜开局\n阶段目标：新目标',
+    }), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const result = await patchOutlinePhase('7', 'legacy-phase-1', { base_version: 1, goal: '新目标' })
+
+    expect(result.item.goal).toBe('新目标')
+    expect(result.outline).toContain('阶段目标：新目标')
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(url).toBe('/api/v1/novels/7/outline/phases/legacy-phase-1')
+    expect(init.method).toBe('PATCH')
+  })
+})
+
+describe('codex api', () => {
+  it('patches a character and returns the updated item', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      item: {
+        id: '3', name: '林云', gender: '男', age: 17, appearance: '', personality: '', background: '',
+        current_status: '新状态', updated_at: '2026-01-01T00:00:00Z',
+      },
+    }), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const { patchCodexCharacter } = await import('./api')
+    const res = await patchCodexCharacter('7', '3', { current_status: '新状态' })
+    expect(res.item.current_status).toBe('新状态')
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(url).toBe('/api/v1/novels/7/characters/3')
+    expect(init.method).toBe('PATCH')
+  })
+
+  it('deletes a memory entry', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const { deleteCodexMemory } = await import('./api')
+    await expect(deleteCodexMemory('7', '9')).resolves.toBeUndefined()
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/novels/7/memories/9',
+      expect.objectContaining({ method: 'DELETE' }),
+    )
   })
 })

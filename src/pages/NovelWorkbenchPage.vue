@@ -3,6 +3,8 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import TopNav from '@/components/TopNav.vue'
 import GenerationOutputCard from '@/components/GenerationOutputCard.vue'
+import GenerationForm from '@/components/GenerationForm.vue'
+import OutlinePanel from '@/components/OutlinePanel.vue'
 import ContextPreviewCard from '@/components/ContextPreviewCard.vue'
 import {
   APIResponseError,
@@ -152,6 +154,9 @@ async function savePhase(phase: OutlinePhase) {
       outlinePhases.value[index] = response.item
       phasePersistence.value.add(response.item.id)
     }
+    // 后端已在同一事务里把阶段渲染回 novel.outline；同步本地副本，避免旧文本继续随生成请求发出。
+    outline.value = response.outline
+    lastSavedOutline.value = response.outline
     phaseSaveMessage.value = `阶段 ${phase.ordinal} 已保存`
   } catch (err) {
     phaseSaveMessage.value = err instanceof Error ? err.message : '阶段保存失败'
@@ -718,487 +723,63 @@ onMounted(() => {
         </div>
       </div>
 
-      <div v-show="activeTab === 'outline'" class="mb-4 rounded-lg border border-line bg-paper p-6">
-        <div class="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <div class="text-sm font-semibold text-ink">
-              全书主线与情节阶段
-            </div>
-            <div class="mt-1 text-xs text-muted">
-              建议先生成/编辑主线与情节阶段，再生成章节
-            </div>
-          </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <span
-              class="rounded border px-2 py-0.5 text-[11px]"
-              :class="outlineDirty ? 'border-amber-500/40 bg-amber-500/10 text-amber-700' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700'"
-            >
-              {{ outlineDirty ? '未保存' : '已保存' }}
-            </span>
-            <button
-              class="rounded-md bg-accent px-3 py-2 text-xs font-semibold text-ink transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
-              :disabled="isOutlineSaving || !outlineDirty || isGenerationActive"
-              type="button"
-              @click="() => { void saveOutline() }"
-            >
-              {{ isOutlineSaving ? '保存中...' : '保存大纲' }}
-            </button>
-            <button
-              class="rounded-md border border-line bg-cream-deep px-3 py-2 text-xs font-semibold text-ink transition hover:bg-line disabled:cursor-not-allowed disabled:opacity-60"
-              :disabled="novelLoading"
-              type="button"
-              @click="loadNovel"
-            >
-              {{ novelLoading ? '加载中...' : '重新加载' }}
-            </button>
-          </div>
-        </div>
+      <OutlinePanel
+        v-show="activeTab === 'outline'"
+        v-model:idea="idea"
+        v-model:outline="outline"
+        v-model:outline-start="outlineStart"
+        v-model:outline-end="outlineEnd"
+        :outline-phases="outlinePhases"
+        :outline-phases-error="outlinePhasesError"
+        :phase-saving-id="phaseSavingId"
+        :phase-save-message="phaseSaveMessage"
+        :outline-dirty="outlineDirty"
+        :is-outline-saving="isOutlineSaving"
+        :is-generation-active="isGenerationActive"
+        :novel-loading="novelLoading"
+        :novel-error="novelError"
+        :outline-save-message="outlineSaveMessage"
+        :replan-loading="replanLoading"
+        :replan-error="replanError"
+        :replan-preview="replanPreview"
+        :legacy-unparsed="legacyUnparsed"
+        :preview-loading="previewLoading"
+        @save-outline="() => { void saveOutline() }"
+        @reload-novel="loadNovel"
+        @replan-unfinished="() => { void replanUnfinished() }"
+        @apply-replan-preview="applyReplanPreview"
+        @save-phase="(phase) => { void savePhase(phase) }"
+        @extend-outline="() => { void onExtendOutline() }"
+      />
 
-        <div
-          v-if="outlineSaveMessage"
-          class="mt-3 text-[11px] text-muted"
-        >
-          {{ outlineSaveMessage }}
-        </div>
-        <div
-          v-if="novelError"
-          class="mt-2 text-[11px] text-red-600"
-        >
-          {{ novelError }}
-        </div>
-
-        <div class="mt-3 text-xs text-muted">
-          阶段可独立编辑和保存。剧情发生变化时，使用“按当前剧情重规划”只生成未完成阶段，不会自动覆盖已冻结阶段。
-        </div>
-        <button
-          class="mt-3 rounded-md border border-amber-400/60 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-700 transition hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-60"
-          :disabled="replanLoading || previewLoading || isGenerationActive || !outline.trim()"
-          type="button"
-          @click="() => { void replanUnfinished() }"
-        >
-          {{ replanLoading ? '重规划中...' : '按当前剧情重规划未完成阶段' }}
-        </button>
-        <div
-          v-if="replanPreview.length"
-          class="mt-3 rounded-md border border-amber-400/20 bg-amber-500/10 p-3"
-        >
-          <div class="text-xs font-semibold text-amber-700">
-            后续阶段候选（仅预览，尚未保存）
-          </div>
-          <button
-            class="mt-3 rounded border border-amber-300/60 px-2 py-1 text-[10px] font-semibold text-amber-700 disabled:cursor-not-allowed disabled:opacity-50"
-            type="button"
-            @click="applyReplanPreview"
-          >
-            将候选加入编辑列表
-          </button>
-          <div
-            v-for="phase in replanPreview"
-            :key="phase.id"
-            class="mt-2 text-xs text-amber-700"
-          >
-            <div class="font-semibold">
-              阶段 {{ phase.ordinal }} · {{ phase.title }}
-            </div>
-            <div class="mt-1">
-              {{ phase.goal }}
-            </div>
-            <div class="mt-1 text-amber-700">
-              {{ phase.events.join('；') }}
-            </div>
-          </div>
-        </div>
-        <div
-          v-if="outlinePhasesError"
-          class="mt-3 rounded-md border border-red-400/20 bg-red-500/10 p-3 text-xs text-red-700"
-        >
-          {{ outlinePhasesError }}
-        </div>
-        <div
-          v-if="phaseSaveMessage"
-          class="mt-3 rounded-md border border-accent-soft bg-accent-soft p-3 text-xs text-accent-ink"
-        >
-          {{ phaseSaveMessage }}
-        </div>
-        <div
-          v-if="legacyUnparsed"
-          class="mt-3 rounded-md border border-amber-400/20 bg-amber-500/10 p-3 text-xs text-amber-700"
-        >
-          当前大纲为旧版自由格式文本，无法拆分为独立阶段。请先在下方「兼容文本视图」中整理成标准阶段格式（每段以「阶段N｜标题」开头），或直接清空后重新规划。
-        </div>
-        <div
-          v-if="outlinePhases.length"
-          class="mt-4 space-y-3"
-        >
-          <div class="text-xs font-semibold text-ink-soft">
-            独立阶段大纲
-          </div>
-          <div
-            v-for="phase in outlinePhases"
-            :key="phase.id"
-            class="rounded-md border border-line bg-cream-deep p-3"
-          >
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="text-xs font-semibold text-ink">
-                阶段 {{ phase.ordinal }} · {{ phase.title }}
-              </div>
-              <div class="flex items-center gap-2">
-                <span class="rounded border border-line-strong px-2 py-0.5 text-[10px] text-muted">
-                  {{ phase.status }} · v{{ phase.version }}
-                </span>
-                <button
-                  class="rounded border border-accent px-2 py-1 text-[10px] font-semibold text-accent-ink disabled:cursor-not-allowed disabled:opacity-50"
-                  :disabled="phaseSavingId !== null || phase.status === 'frozen'"
-                  type="button"
-                  @click="() => { void savePhase(phase) }"
-                >
-                  {{ phaseSavingId === phase.id ? '保存中...' : '保存阶段' }}
-                </button>
-              </div>
-            </div>
-            <input
-              v-model="phase.title"
-              class="mt-2 w-full rounded border border-line bg-cream-deep px-2 py-1.5 text-xs text-ink disabled:opacity-60"
-              :disabled="phase.status === 'frozen'"
-            >
-            <textarea
-              v-model="phase.goal"
-              class="mt-2 min-h-16 w-full rounded border border-line bg-cream-deep px-2 py-1.5 text-xs text-ink disabled:opacity-60"
-              :disabled="phase.status === 'frozen'"
-              placeholder="阶段目标"
-            />
-            <div
-              v-for="(event, eventIndex) in phase.events"
-              :key="`${phase.id}-${eventIndex}`"
-              class="mt-2 flex gap-2"
-            >
-              <span class="pt-1 text-[11px] text-muted">{{ eventIndex + 1 }}.</span>
-              <input
-                v-model="phase.events[eventIndex]"
-                class="w-full rounded border border-line bg-cream-deep px-2 py-1.5 text-xs text-ink disabled:opacity-60"
-                :disabled="phase.status === 'frozen'"
-              >
-            </div>
-            <div class="mt-2 grid gap-2 md:grid-cols-2">
-              <input
-                v-model="phase.causal_hook"
-                class="rounded border border-line bg-cream-deep px-2 py-1.5 text-xs text-ink disabled:opacity-60"
-                :disabled="phase.status === 'frozen'"
-                placeholder="因果牵引"
-              >
-              <input
-                v-model="phase.end_state"
-                class="rounded border border-line bg-cream-deep px-2 py-1.5 text-xs text-ink disabled:opacity-60"
-                :disabled="phase.status === 'frozen'"
-                placeholder="阶段终点"
-              >
-            </div>
-          </div>
-        </div>
-
-        <div class="mt-4 grid gap-4 lg:grid-cols-2">
-          <div>
-            <div class="text-xs font-semibold text-ink-soft">
-              Idea（小说核心设定）
-            </div>
-            <textarea
-              v-model="idea"
-              class="mt-2 min-h-28 w-full resize-y rounded-md border border-line bg-cream-deep px-3 py-2 text-sm text-ink outline-none focus:border-accent"
-              placeholder="一句话或一段话描述故事核心设定"
-            />
-            <div class="mt-3 flex items-center gap-2">
-              <span class="text-xs text-muted">参考章节范围（可选）：</span>
-              <div class="flex items-center gap-1 text-xs">
-                <span class="text-muted">第</span>
-                <input
-                  v-model.number="outlineStart"
-                  type="number"
-                  min="1"
-                  class="w-14 rounded border border-line bg-cream-deep px-1 py-1 text-center text-ink outline-none focus:border-accent"
-                >
-                <span class="text-muted">到</span>
-                <input
-                  v-model.number="outlineEnd"
-                  type="number"
-                  min="1"
-                  class="w-14 rounded border border-line bg-cream-deep px-1 py-1 text-center text-ink outline-none focus:border-accent"
-                >
-                <span class="text-muted">章（只用于估计阶段跨度，不要求一章一个事件）</span>
-              </div>
-              <button
-                class="rounded-md border border-accent bg-accent-soft px-3 py-2 text-xs font-semibold text-accent-ink transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
-                :disabled="previewLoading || isOutlineSaving"
-                type="button"
-                @click="onExtendOutline"
-              >
-                {{ previewLoading ? '生成中...' : '生成/续写大纲' }}
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <div class="text-xs font-semibold text-ink-soft">
-              Full Outline（兼容文本视图）
-            </div>
-            <textarea
-              v-model="outline"
-              class="mt-2 min-h-64 w-full resize-y rounded-md border border-line bg-cream-deep px-3 py-2 text-sm text-ink outline-none focus:border-accent disabled:cursor-not-allowed disabled:opacity-60"
-              :disabled="outlinePhases.length > 0"
-              :placeholder="outlinePhases.length > 0 ? '已启用独立阶段大纲，此文本视图只读（由上方阶段生成）' : '旧版兼容文本；新阶段请优先在上方阶段卡片中编辑'"
-            />
-          </div>
-        </div>
-      </div>
-
-      <div v-show="activeTab === 'create'" class="grid gap-4 lg:grid-cols-2">
+      <div
+        v-show="activeTab === 'create'"
+        class="grid gap-4 lg:grid-cols-2"
+      >
         <div class="space-y-4">
-          <div class="rounded-lg border border-line bg-paper p-6">
-            <div class="text-sm font-semibold text-ink">
-              输入
-            </div>
-
-            <div class="mt-4 grid gap-4 md:grid-cols-2">
-              <div>
-                <div class="text-xs font-semibold text-ink-soft">
-                  章节序号
-                </div>
-                <input
-                  v-model.number="chapterIndex"
-                  class="mt-2 w-full rounded-md border border-line bg-cream-deep px-3 py-2 text-sm text-ink outline-none focus:border-accent disabled:cursor-not-allowed disabled:opacity-60"
-                  type="number"
-                  min="1"
-                  :disabled="isGenerationActive"
-                  @input="chapterIndexTouched = true"
-                >
-              </div>
-
-              <div class="flex items-end justify-between gap-3">
-                <router-link
-                  class="inline-flex w-full items-center justify-center rounded-md border border-line bg-cream-deep px-3 py-2 text-xs font-semibold text-ink transition hover:bg-line"
-                  :to="{ name: 'novel-reader', params: { novelId } }"
-                >
-                  阅读整本
-                </router-link>
-                <router-link
-                  class="inline-flex w-full items-center justify-center rounded-md border border-line bg-cream-deep px-3 py-2 text-xs font-semibold text-ink transition hover:bg-line"
-                  :to="{ name: 'home' }"
-                >
-                  返回列表
-                </router-link>
-              </div>
-            </div>
-
-            <div class="mt-4">
-              <div class="text-xs font-semibold text-ink-soft">
-                本章推进节奏
-              </div>
-              <div class="mt-2 flex flex-wrap gap-2">
-                <button
-                  class="rounded-md border px-3 py-1.5 text-xs font-semibold transition"
-                  :class="
-                    pacingPreset === 'slow-burn'
-                      ? 'border-accent bg-accent-soft text-accent-ink'
-                      : 'border-line bg-cream-deep text-ink-soft hover:bg-line'
-                  "
-                  type="button"
-                  @click="pacingPreset = 'slow-burn'"
-                >
-                  慢推进（推荐）
-                </button>
-                <button
-                  class="rounded-md border px-3 py-1.5 text-xs font-semibold transition"
-                  :class="
-                    pacingPreset === 'cliffhanger'
-                      ? 'border-accent bg-accent-soft text-accent-ink'
-                      : 'border-line bg-cream-deep text-ink-soft hover:bg-line'
-                  "
-                  type="button"
-                  @click="pacingPreset = 'cliffhanger'"
-                >
-                  强悬念结尾
-                </button>
-                <button
-                  class="rounded-md border px-3 py-1.5 text-xs font-semibold transition"
-                  :class="
-                    pacingPreset === 'normal'
-                      ? 'border-accent bg-accent-soft text-accent-ink'
-                      : 'border-line bg-cream-deep text-ink-soft hover:bg-line'
-                  "
-                  type="button"
-                  @click="pacingPreset = 'normal'"
-                >
-                  普通
-                </button>
-              </div>
-            </div>
-
-            <div class="mt-4">
-              <div class="text-xs font-semibold text-ink-soft">
-                生成方式
-              </div>
-              <div class="mt-2 flex flex-wrap gap-2">
-                <button
-                  v-for="option in [{ value: 0, label: '单章生成' }, { value: 2, label: '连续2章' }, { value: 3, label: '连续3章' }]"
-                  :key="option.value"
-                  class="rounded-md border px-3 py-1.5 text-xs font-semibold transition"
-                  :class="eventChapterCount === option.value ? 'border-accent bg-accent-soft text-accent-ink' : 'border-line bg-cream-deep text-ink-soft hover:bg-line'"
-                  :disabled="isGenerationActive"
-                  type="button"
-                  @click="eventChapterCount = option.value as 0 | 2 | 3"
-                >
-                  {{ option.value ? `预计连续 ${option.value} 章` : option.label }}
-                </button>
-              </div>
-              <div class="mt-2 text-[11px] text-muted">
-                连续模式是一次写作批次：从指定章节连续推进，预计生成 2/3 章。章数只是窗口参考，不保证事件在本批次结束；事件未完时下一批会从最后现场继续，不会为了凑章数压缩过渡。
-              </div>
-            </div>
-
-            <div class="mt-4">
-              <div class="text-xs font-semibold text-ink-soft">
-                编辑备注（可选）
-              </div>
-              <textarea
-                v-model="editorNotes"
-                class="mt-2 min-h-20 w-full resize-y rounded-md border border-line bg-cream-deep px-3 py-2 text-sm text-ink outline-none focus:border-accent"
-                placeholder="例如：语气更克制、节奏更快、减少旁白"
-              />
-            </div>
-
-            <div class="mt-4">
-              <div class="text-xs font-semibold text-ink-soft">
-                手工上下文（可选）
-              </div>
-              <textarea
-                v-model="manualContext"
-                class="mt-2 min-h-20 w-full resize-y rounded-md border border-line bg-cream-deep px-3 py-2 text-sm text-ink outline-none focus:border-accent"
-                placeholder="例如：上一章关键剧情、人物关系补充"
-              />
-              <div class="mt-2 text-[11px] text-muted">
-                当前后端以 query 参数接收上下文，内容过长可能会触发 URL 长度限制
-              </div>
-            </div>
-
-            <div class="mt-4 rounded-md border border-line bg-cream-deep p-4">
-              <div class="text-xs font-semibold text-ink-soft">
-                生成并保存到
-              </div>
-              <div class="mt-2 flex flex-wrap gap-2">
-                <button
-                  class="rounded-md border px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-60"
-                  :class="saveTargetMode === 'byIndex' ? 'border-accent bg-accent-soft text-accent-ink' : 'border-line bg-cream-deep text-ink-soft hover:bg-line'"
-                  :disabled="isGenerationActive"
-                  type="button"
-                  @click="saveTargetMode = 'byIndex'"
-                >
-                  按章节序号
-                </button>
-                <button
-                  class="rounded-md border px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-60"
-                  :class="saveTargetMode === 'existing' ? 'border-accent bg-accent-soft text-accent-ink' : 'border-line bg-cream-deep text-ink-soft hover:bg-line'"
-                  :disabled="isGenerationActive"
-                  type="button"
-                  @click="saveTargetMode = 'existing'"
-                >
-                  覆盖已有章节
-                </button>
-                <button
-                  class="rounded-md border px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-60"
-                  :class="saveTargetMode === 'new' ? 'border-accent bg-accent-soft text-accent-ink' : 'border-line bg-cream-deep text-ink-soft hover:bg-line'"
-                  :disabled="isGenerationActive"
-                  type="button"
-                  @click="saveTargetMode = 'new'"
-                >
-                  新建下一章
-                </button>
-              </div>
-              <div
-                v-if="saveTargetMode === 'byIndex'"
-                class="mt-2 text-[11px] text-muted"
-              >
-                使用上方章节序号；已存在时覆盖同一章节，不存在时创建。
-              </div>
-              <div
-                v-else-if="saveTargetMode === 'existing'"
-                class="mt-3 flex flex-wrap items-center gap-2"
-              >
-                <select
-                  v-model="selectedChapterId"
-                  class="w-full rounded-md border border-line bg-cream-deep px-3 py-2 text-sm text-ink outline-none focus:border-accent md:w-auto"
-                  :disabled="saveChaptersLoading || isGenerationActive"
-                >
-                  <option value="">
-                    请选择章节
-                  </option>
-                  <option
-                    v-for="c in saveChapters"
-                    :key="c.id"
-                    :value="c.id"
-                  >
-                    {{ c.title || `第${c.order}章` }}
-                  </option>
-                </select>
-                <button
-                  class="rounded-md border border-line bg-cream-deep px-3 py-2 text-xs font-semibold text-ink transition hover:bg-line disabled:cursor-not-allowed disabled:opacity-60"
-                  :disabled="saveChaptersLoading || isGenerationActive"
-                  type="button"
-                  @click="loadSaveChapters"
-                >
-                  {{ saveChaptersLoading ? '加载中...' : '刷新章节' }}
-                </button>
-              </div>
-              <div
-                v-else
-                class="mt-2 text-[11px] text-muted"
-              >
-                自动使用当前最大章节序号加一。
-              </div>
-              <div
-                v-if="saveChaptersError"
-                class="mt-2 text-[11px] text-red-600"
-              >
-                {{ saveChaptersError }}
-              </div>
-            </div>
-
-            <div class="mt-5 flex flex-wrap items-center gap-3">
-              <button
-                class="inline-flex items-center justify-center rounded-md border border-line bg-cream-deep px-4 py-2 text-xs font-semibold text-ink transition hover:bg-line disabled:cursor-not-allowed disabled:opacity-60"
-                :disabled="previewLoading"
-                type="button"
-                @click="onPreview"
-              >
-                {{ previewLoading ? '预览中...' : '预览上下文' }}
-              </button>
-
-              <button
-                class="inline-flex items-center justify-center rounded-md bg-accent px-4 py-2 text-xs font-semibold text-ink transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
-                :disabled="isGenerationActive || isOutlineSaving"
-                type="button"
-                @click="onGenerate"
-              >
-                {{ isGenerationActive ? (generationState === 'cancelling' ? '正在取消...' : '生成中...') : '开始生成章节' }}
-              </button>
-
-              <button
-                class="inline-flex items-center justify-center rounded-md border border-red-500/40 bg-red-500/10 px-4 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-500/15 disabled:cursor-not-allowed disabled:opacity-60"
-                :disabled="generationState !== 'running'"
-                type="button"
-                @click="stopGenerate"
-              >
-                {{ generationState === 'cancelling' ? '正在取消...' : '停止' }}
-              </button>
-
-              <button
-                class="inline-flex items-center justify-center rounded-md border border-line bg-cream-deep px-4 py-2 text-xs font-semibold text-ink transition hover:bg-line disabled:cursor-not-allowed disabled:opacity-60"
-                :disabled="isGenerationActive"
-                type="button"
-                @click="clearOutput"
-              >
-                清空输出
-              </button>
-            </div>
-          </div>
+          <GenerationForm
+            v-model:chapter-index="chapterIndex"
+            v-model:chapter-index-touched="chapterIndexTouched"
+            v-model:pacing-preset="pacingPreset"
+            v-model:event-chapter-count="eventChapterCount"
+            v-model:editor-notes="editorNotes"
+            v-model:manual-context="manualContext"
+            v-model:save-target-mode="saveTargetMode"
+            v-model:selected-chapter-id="selectedChapterId"
+            :novel-id="novelId"
+            :save-chapters="saveChapters"
+            :save-chapters-loading="saveChaptersLoading"
+            :save-chapters-error="saveChaptersError"
+            :preview-loading="previewLoading"
+            :is-generation-active="isGenerationActive"
+            :is-outline-saving="isOutlineSaving"
+            :generation-state="generationState"
+            @load-save-chapters="() => { void loadSaveChapters() }"
+            @preview="() => { void onPreview() }"
+            @generate="() => { void onGenerate() }"
+            @stop="stopGenerate"
+            @clear-output="clearOutput"
+          />
 
           <GenerationOutputCard
             :output="output"

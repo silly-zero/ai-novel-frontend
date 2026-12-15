@@ -193,10 +193,16 @@ onUnmounted(() => {
         <div class="text-base font-semibold text-ink">
           {{ isNewMode ? '新建章节' : '章节编辑' }}
         </div>
-        <div v-if="!isNewMode" class="mt-1 text-xs text-muted">
+        <div
+          v-if="!isNewMode"
+          class="mt-1 text-xs text-muted"
+        >
           chapter_id: {{ chapterId }}
         </div>
-        <div v-else class="mt-1 text-xs text-muted">
+        <div
+          v-else
+          class="mt-1 text-xs text-muted"
+        >
           填写标题与正文后保存，才会真正创建章节
         </div>
       </div>
@@ -260,7 +266,10 @@ onUnmounted(() => {
         v-else
         class="space-y-4"
       >
-        <div v-if="item" class="rounded-lg border border-line bg-paper p-5">
+        <div
+          v-if="item"
+          class="rounded-lg border border-line bg-paper p-5"
+        >
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div class="text-sm font-semibold text-ink">

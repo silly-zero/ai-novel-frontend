@@ -227,6 +227,13 @@ onUnmounted(() => {
                 去工作台
               </router-link>
 
+              <router-link
+                class="rounded-md border border-line bg-cream-deep px-3 py-2 text-xs font-semibold text-ink transition hover:bg-line"
+                :to="{ name: 'codex', params: { novelId: item.id } }"
+              >
+                设定集
+              </router-link>
+
               <button
                 class="rounded-md bg-accent px-3 py-2 text-xs font-semibold text-ink transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
                 :disabled="createLoading"

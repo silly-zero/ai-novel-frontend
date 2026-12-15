@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import HomePage from '@/pages/HomePage.vue'
 import ChapterEditorPage from '@/pages/ChapterEditorPage.vue'
+import CodexPage from '@/pages/CodexPage.vue'
 import NewNovelPage from '@/pages/NewNovelPage.vue'
 import NovelReaderPage from '@/pages/NovelReaderPage.vue'
 import NovelWorkbenchPage from '@/pages/NovelWorkbenchPage.vue'
@@ -36,6 +37,11 @@ const routes = [
     path: '/novel/:novelId',
     name: 'workbench',
     component: NovelWorkbenchPage,
+  },
+  {
+    path: '/novel/:novelId/codex',
+    name: 'codex',
+    component: CodexPage,
   },
 ]
 

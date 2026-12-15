@@ -26,6 +26,7 @@ pnpm dev
 - `/novels/:novelId`：阅读器。
 - `/chapters/:chapterId/edit`：章节编辑器。
 - `/novel/:novelId`：创作工作台。
+- `/novel/:novelId/codex`：设定集（查看/编辑角色卡、关系、世界观与前情记忆）。
 
 创作工作台内嵌上下文预览，调用后端 `preview-context` JSON API；章节生成通过 SSE 接收正文和重写事件，也支持停止并取消后端生成。项目没有独立预览页面。
 

@@ -220,6 +220,70 @@ export type UpdateNovelResponse = {
   item: NovelDetail
 }
 
+export type CodexCharacter = {
+  id: string
+  name: string
+  gender: string
+  age: number
+  appearance: string
+  personality: string
+  background: string
+  current_status: string
+  updated_at: string
+}
+
+export type CodexRelationship = {
+  id: string
+  source_id: string
+  source_name: string
+  target_id: string
+  target_name: string
+  relation_type: string
+  description: string
+}
+
+export type CodexWorldSetting = {
+  id: string
+  category: string
+  name: string
+  description: string
+  current_state: string
+  updated_at: string
+}
+
+export type CodexMemory = {
+  id: string
+  content: string
+  chapter_index?: number
+  chapter_id?: string
+  chapter_status?: string
+  created_at: string
+}
+
+export type CodexResponse = {
+  characters: CodexCharacter[]
+  relationships: CodexRelationship[]
+  world_settings: CodexWorldSetting[]
+  memories: CodexMemory[]
+}
+
+export type PatchCodexCharacterRequest = {
+  name?: string
+  gender?: string
+  age?: number
+  appearance?: string
+  personality?: string
+  background?: string
+  current_status?: string
+}
+
+export type PatchCodexWorldRequest = {
+  category?: string
+  name?: string
+  description?: string
+  current_state?: string
+}
+
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? ''
 
 function withBaseUrl(path: string) {
@@ -441,8 +505,14 @@ export function getOutline(novelId: string, signal?: AbortSignal) {
   return apiGet<OutlinePhaseDocument>(`/api/v1/novels/${encodeURIComponent(novelId)}/outline`, signal)
 }
 
+export type OutlinePhaseSaveResponse = {
+  item: OutlinePhase
+  // outline 是后端把全部阶段回写 novel.outline 后的完整文本；章节生成读取的就是它。
+  outline: string
+}
+
 export function createOutlinePhase(novelId: string, payload: CreateOutlinePhaseRequest, signal?: AbortSignal) {
-  return apiJson<{ item: OutlinePhase }>(
+  return apiJson<OutlinePhaseSaveResponse>(
     'POST',
     `/api/v1/novels/${encodeURIComponent(novelId)}/outline/phases`,
     payload,
@@ -450,10 +520,72 @@ export function createOutlinePhase(novelId: string, payload: CreateOutlinePhaseR
   )
 }
 export function patchOutlinePhase(novelId: string, phaseId: string, payload: PatchOutlinePhaseRequest, signal?: AbortSignal) {
-  return apiJson<{ item: OutlinePhase }>(
+  return apiJson<OutlinePhaseSaveResponse>(
     'PATCH',
     `/api/v1/novels/${encodeURIComponent(novelId)}/outline/phases/${encodeURIComponent(phaseId)}`,
     payload,
+    signal,
+  )
+}
+
+export function getCodex(novelId: string, signal?: AbortSignal) {
+  return apiGet<CodexResponse>(`/api/v1/novels/${encodeURIComponent(novelId)}/codex`, signal)
+}
+
+export function patchCodexCharacter(
+  novelId: string,
+  characterId: string,
+  payload: PatchCodexCharacterRequest,
+  signal?: AbortSignal,
+) {
+  return apiJson<{ item: CodexCharacter }>(
+    'PATCH',
+    `/api/v1/novels/${encodeURIComponent(novelId)}/characters/${encodeURIComponent(characterId)}`,
+    payload,
+    signal,
+  )
+}
+
+export function patchCodexWorldSetting(
+  novelId: string,
+  settingId: string,
+  payload: PatchCodexWorldRequest,
+  signal?: AbortSignal,
+) {
+  return apiJson<{ item: CodexWorldSetting }>(
+    'PATCH',
+    `/api/v1/novels/${encodeURIComponent(novelId)}/world-settings/${encodeURIComponent(settingId)}`,
+    payload,
+    signal,
+  )
+}
+
+export function patchCodexRelationship(
+  novelId: string,
+  relationshipId: string,
+  payload: { description: string },
+  signal?: AbortSignal,
+) {
+  return apiJson<{ item: CodexRelationship }>(
+    'PATCH',
+    `/api/v1/novels/${encodeURIComponent(novelId)}/relationships/${encodeURIComponent(relationshipId)}`,
+    payload,
+    signal,
+  )
+}
+
+export function deleteCodexRelationship(novelId: string, relationshipId: string, signal?: AbortSignal) {
+  return apiDelete(
+    `/api/v1/novels/${encodeURIComponent(novelId)}/relationships/${encodeURIComponent(relationshipId)}`,
+    {},
+    signal,
+  )
+}
+
+export function deleteCodexMemory(novelId: string, memoryId: string, signal?: AbortSignal) {
+  return apiDelete(
+    `/api/v1/novels/${encodeURIComponent(novelId)}/memories/${encodeURIComponent(memoryId)}`,
+    {},
     signal,
   )
 }
