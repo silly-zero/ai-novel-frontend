@@ -150,6 +150,17 @@ export type GenerationContextMeta = {
     scene_card_lines: number
   }
 }
+
+// 生成时实际喂给模型的上下文正文（独立 context_detail 事件；连续批次只在第一段发送）。
+export type GenerationContextDetail = {
+  chapter_index: number
+  full_outline: string
+  outline: string
+  scene_card: string
+  context: string
+  editor_notes: string
+  manual_context: string
+}
 export type GenerateChapterRequest = {
   novel_id: number
   chapter_id?: number
@@ -529,7 +540,7 @@ export function previewContext(params: PreviewContextParams, signal?: AbortSigna
 }
 
 export type GenerateStreamEvent = {
-  event: 'start' | 'context_meta' | 'token' | 'retry' | 'stage'
+  event: 'start' | 'context_meta' | 'context_detail' | 'token' | 'retry' | 'stage'
   data: string
 }
 
@@ -626,7 +637,7 @@ export async function streamGenerateChapter(
       terminal = parsed as GenerationTerminal
       return
     }
-    if (!['start', 'context_meta', 'token', 'retry', 'stage'].includes(event.event)) {
+    if (!['start', 'context_meta', 'context_detail', 'token', 'retry', 'stage'].includes(event.event)) {
       throw new Error(`未知生成事件：${event.event}`)
     }
     if (event.event === 'start') {

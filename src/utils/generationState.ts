@@ -1,10 +1,12 @@
-import type { GenerateStreamEvent, GenerationContextMeta, GenerationTerminal } from '@/utils/api'
+import type { GenerateStreamEvent, GenerationContextDetail, GenerationContextMeta, GenerationTerminal } from '@/utils/api'
 
 export type GenerationUIState = 'idle' | 'running' | 'cancelling' | 'success' | 'error' | 'cancelled'
 
 export type GenerationEventUpdate = {
   generationId?: string
   meta?: GenerationContextMeta
+  // contextDetail 是本次生成实际喂给模型的上下文正文（独立 context_detail 事件）。
+  contextDetail?: GenerationContextDetail
   appendToken?: string
   clearOutput?: boolean
   // chapterStart 表示连续生成进入新的一段（新章节），页面应保留已有正文并插入章节分隔。
@@ -28,32 +30,37 @@ function parseGenerationContextMeta(value: unknown): GenerationContextMeta {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('生成上下文摘要格式无效')
   const meta = value as Record<string, unknown>
   if (!Number.isSafeInteger(meta.chapter_index) || (meta.chapter_index as number) <= 0 || (meta.chapter_id !== null && meta.chapter_id !== undefined && (typeof meta.chapter_id !== 'string' || !meta.chapter_id))) throw new Error('生成上下文摘要格式无效')
-  if (Number.isSafeInteger(meta.chapter_count) && (meta.chapter_count as number) >= 2) {
-    const stats = meta.context_stats
-    const contextStats = stats && typeof stats === 'object' && !Array.isArray(stats)
-      ? stats as Record<string, unknown>
-      : {}
-    return {
-      chapter_index: meta.chapter_index as number,
-      chapter_id: typeof meta.chapter_id === 'string' ? meta.chapter_id : null,
-      chapter_count: meta.chapter_count as number,
-      context_stats: {
-        context_lines: Number.isSafeInteger(contextStats.context_lines) && (contextStats.context_lines as number) >= 0 ? contextStats.context_lines as number : 0,
-        scene_card_lines: Number.isSafeInteger(contextStats.scene_card_lines) && (contextStats.scene_card_lines as number) >= 0 ? contextStats.scene_card_lines as number : 0,
-      },
-    }
-  }
   const stats = meta.context_stats
   const contextStats = stats && typeof stats === 'object' && !Array.isArray(stats)
     ? stats as Record<string, unknown>
     : {}
-  return {
+  const parsed: GenerationContextMeta = {
     chapter_index: meta.chapter_index as number,
     chapter_id: typeof meta.chapter_id === 'string' ? meta.chapter_id : null,
     context_stats: {
       context_lines: Number.isSafeInteger(contextStats.context_lines) && (contextStats.context_lines as number) >= 0 ? contextStats.context_lines as number : 0,
       scene_card_lines: Number.isSafeInteger(contextStats.scene_card_lines) && (contextStats.scene_card_lines as number) >= 0 ? contextStats.scene_card_lines as number : 0,
     },
+  }
+  if (Number.isSafeInteger(meta.chapter_count) && (meta.chapter_count as number) >= 2) {
+    parsed.chapter_count = meta.chapter_count as number
+  }
+  return parsed
+}
+
+function parseGenerationContextDetail(value: unknown): GenerationContextDetail {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('生成上下文详情格式无效')
+  const detail = value as Record<string, unknown>
+  if (!Number.isSafeInteger(detail.chapter_index) || (detail.chapter_index as number) <= 0) throw new Error('生成上下文详情格式无效')
+  const text = (field: string) => (typeof detail[field] === 'string' ? detail[field] as string : '')
+  return {
+    chapter_index: detail.chapter_index as number,
+    full_outline: text('full_outline'),
+    outline: text('outline'),
+    scene_card: text('scene_card'),
+    context: text('context'),
+    editor_notes: text('editor_notes'),
+    manual_context: text('manual_context'),
   }
 }
 function stageStatusText(stage: string): string {
@@ -104,6 +111,11 @@ export function reduceGenerationEvent(
       }
     }
     return { meta: parsedMeta, clearOutput: true, error: null }
+  }
+
+  if (event.event === 'context_detail') {
+    const parsed = JSON.parse(event.data || '{}') as unknown
+    return { contextDetail: parseGenerationContextDetail(parsed) }
   }
 
   if (event.event === 'retry') {

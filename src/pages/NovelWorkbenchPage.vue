@@ -58,6 +58,9 @@ const preview = ref<PreviewContextResponse | null>(null)
 const previewLoading = ref(false)
 const previewError = ref<string | null>(null)
 const previewStatus = ref<string | null>(null)
+// liveContext 标记 preview 当前展示的是生成时实际使用的上下文快照（只读），
+// 而非手动点击「预览上下文」得到的可编辑结果。
+const liveContext = ref(false)
 
 const meta = ref<GenerationContextMeta | null>(null)
 const output = ref('')
@@ -288,6 +291,7 @@ async function onPreview() {
   previewLoading.value = true
   previewError.value = null
   previewStatus.value = '正在生成上下文预览，请稍候...'
+  liveContext.value = false
   preview.value = null
   try {
     const params = buildChapterParams()
@@ -325,6 +329,7 @@ async function onExtendOutline() {
   previewLoading.value = true
   previewError.value = null
   previewStatus.value = '正在生成大纲，请稍候...'
+  liveContext.value = false
   preview.value = null
   try {
     if (outlineDirty.value && !(await saveOutline(controller.signal))) {
@@ -564,6 +569,11 @@ async function onGenerate() {
   abortGenerationTransport()
   output.value = ''
   outputChapterStart = 0
+  // 清掉上一次（可能是手动预览的）上下文，等本次 context_detail 到达后只读展示。
+  preview.value = null
+  previewStatus.value = null
+  previewError.value = null
+  liveContext.value = false
   generationState.value = 'running'
   generationId.value = null
   generationNovelId.value = String(params.novel_id)
@@ -585,6 +595,23 @@ async function onGenerate() {
         void requestGenerationCancel(controller)
       }
       if (update.meta !== undefined) meta.value = update.meta
+      // context_detail 是本次生成实际喂给模型的上下文正文：写入 preview 只读展示。
+      if (update.contextDetail !== undefined) {
+        const detail = update.contextDetail
+        preview.value = {
+          novel_id: String(params.novel_id),
+          chapter_index: detail.chapter_index,
+          full_outline: detail.full_outline,
+          outline: detail.outline,
+          scene_card: detail.scene_card,
+          context: detail.context,
+          editor_notes: detail.editor_notes,
+          manual_context: detail.manual_context,
+        }
+        previewStatus.value = '本次生成实际使用的上下文'
+        previewError.value = null
+        liveContext.value = true
+      }
       if (update.clearOutput) {
         output.value = ''
         outputChapterStart = 0
@@ -1193,6 +1220,7 @@ onMounted(() => {
             :is-generation-active="isGenerationActive"
             :is-outline-saving="isOutlineSaving"
             :outline-save-message="outlineSaveMessage"
+            :read-only="liveContext"
             @save-outline="savePreviewOutline"
           />
         </div>

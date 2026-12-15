@@ -12,6 +12,9 @@ defineProps<{
   isGenerationActive: boolean
   isOutlineSaving: boolean
   outlineSaveMessage: string | null
+  // readOnly 为 true 时表示当前展示的是生成时实际使用的上下文快照，
+  // 不允许编辑或保存，避免误覆盖大纲。
+  readOnly?: boolean
 }>()
 
 const emit = defineEmits<{ saveOutline: [] }>()
@@ -82,8 +85,12 @@ const emit = defineEmits<{ saveOutline: [] }>()
         <textarea
           v-model="preview.full_outline"
           class="mt-2 min-h-32 w-full resize-y rounded-md border border-line bg-cream-deep px-3 py-2 text-sm text-ink outline-none focus:border-accent"
+          :readonly="readOnly"
         />
-        <div class="mt-2 flex items-center gap-2">
+        <div
+          v-if="!readOnly"
+          class="mt-2 flex items-center gap-2"
+        >
           <button
             class="rounded-md border border-accent bg-accent-soft px-3 py-1.5 text-[11px] font-semibold text-accent-ink transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
             :disabled="isOutlineSaving || isGenerationActive"

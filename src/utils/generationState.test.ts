@@ -4,7 +4,7 @@ import {
   reduceGenerationTerminal,
 } from './generationState'
 
-function event(name: 'start' | 'context_meta' | 'token' | 'retry' | 'stage', data: unknown) {
+function event(name: 'start' | 'context_meta' | 'context_detail' | 'token' | 'retry' | 'stage', data: unknown) {
   return { event: name, data: JSON.stringify(data) }
 }
 
@@ -47,6 +47,38 @@ describe('reduceGenerationEvent', () => {
       output += update.appendToken
     }
     expect(output).toBe('第一段第二段')
+  })
+
+  it('parses context_detail into the generation context payload', () => {
+    const update = reduceGenerationEvent(
+      event('context_detail', {
+        chapter_index: 5,
+        full_outline: '全书大纲',
+        outline: '本章大纲',
+        scene_card: '场景卡',
+        context: '背景资料',
+        editor_notes: '备注',
+        manual_context: '补充',
+      }),
+      'running',
+      false,
+    )
+    expect(update).toEqual({
+      contextDetail: {
+        chapter_index: 5,
+        full_outline: '全书大纲',
+        outline: '本章大纲',
+        scene_card: '场景卡',
+        context: '背景资料',
+        editor_notes: '备注',
+        manual_context: '补充',
+      },
+    })
+  })
+
+  it('rejects malformed context_detail', () => {
+    expect(() => reduceGenerationEvent(event('context_detail', []), 'running', false)).toThrow('生成上下文详情格式无效')
+    expect(() => reduceGenerationEvent(event('context_detail', { chapter_index: 0 }), 'running', false)).toThrow('生成上下文详情格式无效')
   })
 
   it('clears the previous draft and exposes retry status', () => {
