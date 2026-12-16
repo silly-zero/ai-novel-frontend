@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import TopNav from '@/components/TopNav.vue'
-import { deleteChapter, getNovel, retryChapterDerived, RetryChapterDerivedError, type ChapterItem, type NovelSummary } from '@/utils/api'
+import { deleteChapter, getChapter, getNovel, novelExportUrl, retryChapterDerived, RetryChapterDerivedError, type ChapterItem, type NovelSummary } from '@/utils/api'
 import { derivedStatusClass, derivedStatusLabel } from '@/utils/derivedState'
 import { confirmAction } from '@/utils/confirm'
 
@@ -19,6 +19,11 @@ const errorMessage = ref<string | null>(null)
 const viewMode = ref<'chapter' | 'full'>('chapter')
 const activeChapterId = ref<string | null>(null)
 
+// 章节列表接口不再返回正文：按需加载并缓存每章正文（章节 id -> 正文）。
+const chapterContents = ref<Record<string, string>>({})
+const contentLoading = ref(false)
+const contentError = ref<string | null>(null)
+
 const createLoading = ref(false)
 const createError = ref<string | null>(null)
 const deleteLoadingId = ref<string | null>(null)
@@ -33,6 +38,45 @@ const activeChapter = computed(() => {
   return chapters.value.find((c) => c.id === activeChapterId.value) ?? null
 })
 
+const activeContent = computed(() => {
+  if (!activeChapterId.value) return ''
+  return chapterContents.value[activeChapterId.value] ?? ''
+})
+
+async function loadChapterContent(chapterId: string): Promise<boolean> {
+  if (!chapterId || chapterContents.value[chapterId] !== undefined) return true
+  contentLoading.value = true
+  contentError.value = null
+  try {
+    const res = await getChapter(chapterId, abort.signal)
+    chapterContents.value = { ...chapterContents.value, [chapterId]: res.item.content }
+    return true
+  } catch (err) {
+    contentError.value = err instanceof Error ? err.message : '章节正文加载失败'
+    return false
+  } finally {
+    contentLoading.value = false
+  }
+}
+
+// 单章模式：切换选中章节时按需加载正文。
+watch(activeChapterId, (id) => {
+  if (id && viewMode.value === 'chapter') void loadChapterContent(id)
+})
+
+// 全书模式：进入时按顺序加载所有尚未缓存的章节正文。
+async function loadAllContents() {
+  for (const chapter of chapters.value) {
+    if (chapterContents.value[chapter.id] !== undefined) continue
+    if (!(await loadChapterContent(chapter.id))) return
+  }
+}
+
+watch(viewMode, (mode) => {
+  if (mode === 'full') void loadAllContents()
+  else if (activeChapterId.value) void loadChapterContent(activeChapterId.value)
+})
+
 async function refresh() {
   isLoading.value = true
   errorMessage.value = null
@@ -40,8 +84,20 @@ async function refresh() {
     const res = await getNovel(novelId.value, abort.signal)
     item.value = res.item
     chapters.value = res.chapters
+    // 列表刷新后清理已删除章节的正文缓存。
+    const validIds = new Set(res.chapters.map(c => c.id))
+    const next: Record<string, string> = {}
+    for (const [id, content] of Object.entries(chapterContents.value)) {
+      if (validIds.has(id)) next[id] = content
+    }
+    chapterContents.value = next
     if (res.chapters.length && !activeChapterId.value) {
       activeChapterId.value = res.chapters[0]?.id ?? null
+    }
+    if (viewMode.value === 'full') {
+      await loadAllContents()
+    } else if (activeChapterId.value) {
+      await loadChapterContent(activeChapterId.value)
     }
   } catch (err) {
     errorMessage.value = err instanceof Error ? err.message : '加载失败'
@@ -234,6 +290,21 @@ onUnmounted(() => {
                 设定集
               </router-link>
 
+              <a
+                class="rounded-md border border-line bg-cream-deep px-3 py-2 text-xs font-semibold text-ink transition hover:bg-line"
+                :href="novelExportUrl(item.id, 'txt')"
+                download
+              >
+                导出 TXT
+              </a>
+              <a
+                class="rounded-md border border-line bg-cream-deep px-3 py-2 text-xs font-semibold text-ink transition hover:bg-line"
+                :href="novelExportUrl(item.id, 'md')"
+                download
+              >
+                导出 Markdown
+              </a>
+
               <button
                 class="rounded-md bg-accent px-3 py-2 text-xs font-semibold text-ink transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
                 :disabled="createLoading"
@@ -400,7 +471,7 @@ onUnmounted(() => {
                     更新: {{ new Date(c.updated_at).toLocaleString() }}
                   </div>
                   <div class="rounded-md border border-line bg-cream-deep p-4">
-                    <pre class="whitespace-pre-wrap break-words text-sm leading-6 text-ink">{{ c.content }}</pre>
+                    <pre class="whitespace-pre-wrap break-words text-sm leading-6 text-ink">{{ chapterContents[c.id] ?? '' }}</pre>
                   </div>
                 </div>
               </div>
@@ -442,8 +513,23 @@ onUnmounted(() => {
                     编辑本章
                   </router-link>
                 </div>
+                <div
+                  v-if="contentError"
+                  class="rounded-md border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-700"
+                >
+                  {{ contentError }}
+                </div>
                 <div class="rounded-md border border-line bg-cream-deep p-4">
-                  <pre class="whitespace-pre-wrap break-words text-sm leading-6 text-ink">{{ activeChapter.content }}</pre>
+                  <pre
+                    v-if="chapterContents[activeChapter.id] !== undefined"
+                    class="whitespace-pre-wrap break-words text-sm leading-6 text-ink"
+                  >{{ activeContent }}</pre>
+                  <div
+                    v-else
+                    class="animate-pulse text-xs text-muted"
+                  >
+                    {{ contentLoading ? '正文加载中...' : '暂无正文' }}
+                  </div>
                 </div>
               </div>
             </div>

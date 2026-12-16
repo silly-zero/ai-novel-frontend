@@ -370,3 +370,11 @@ describe('codex api', () => {
     )
   })
 })
+
+describe('novelExportUrl', () => {
+  it('builds encoded export urls for txt and md', async () => {
+    const { novelExportUrl } = await import('./api')
+    expect(novelExportUrl('novel/1')).toBe('/api/v1/novels/novel%2F1/export?format=txt')
+    expect(novelExportUrl('7', 'md')).toBe('/api/v1/novels/7/export?format=md')
+  })
+})

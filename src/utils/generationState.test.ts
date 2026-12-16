@@ -151,6 +151,7 @@ describe('reduceGenerationTerminal', () => {
       hasGenerated: true,
       persistedChapterId: '11',
       persistedChapterIds: ['11'],
+      usage: null,
     })
   })
 
@@ -168,6 +169,7 @@ describe('reduceGenerationTerminal', () => {
       hasGenerated: true,
       persistedChapterId: '11',
       persistedChapterIds: ['11'],
+      usage: null,
     })
   })
 
@@ -211,6 +213,7 @@ describe('reduceGenerationTerminal', () => {
       hasGenerated: false,
       persistedChapterId: null,
       persistedChapterIds: [],
+      usage: null,
     })
     expect(reduceGenerationTerminal({
       generation_id: 'generation-1',
@@ -222,6 +225,23 @@ describe('reduceGenerationTerminal', () => {
       hasGenerated: false,
       persistedChapterId: null,
       persistedChapterIds: [],
+      usage: null,
     })
+  })
+})
+
+describe('reduceGenerationTerminal usage', () => {
+  it('passes through token usage when reported and null otherwise', () => {
+    const withUsage = reduceGenerationTerminal({
+      generation_id: 'g',
+      status: 'success',
+      chapter_id: '11',
+      persisted: true,
+      usage: { prompt_tokens: 1200, completion_tokens: 800, total_tokens: 2000 },
+    })
+    expect(withUsage.usage).toEqual({ prompt_tokens: 1200, completion_tokens: 800, total_tokens: 2000 })
+
+    const withoutUsage = reduceGenerationTerminal({ generation_id: 'g', status: 'success' })
+    expect(withoutUsage.usage).toBeNull()
   })
 })

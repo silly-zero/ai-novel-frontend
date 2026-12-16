@@ -19,7 +19,7 @@ import {
   streamGenerateChapter,
   updateNovel,
 } from '@/utils/api'
-import type { ChapterItem, GenerateChapterRequest, GenerationContextMeta, OutlinePhase, PreviewContextResponse, PreviewContextParams } from '@/utils/api'
+import type { ChapterItem, GenerateChapterRequest, GenerationContextMeta, GenerationTokenUsage, OutlinePhase, PreviewContextResponse, PreviewContextParams } from '@/utils/api'
 import {
   reduceGenerationEvent,
   reduceGenerationTerminal,
@@ -55,6 +55,14 @@ const manualContext = ref('')
 const pacingPreset = ref<'normal' | 'slow-burn' | 'cliffhanger'>('slow-burn')
 const eventChapterCount = ref<0 | 2 | 3>(0)
 const activeTab = ref<'create' | 'outline'>('create')
+
+// setupStep 反映新小说创作流程进度：1=已有 Idea、2=已有大纲/阶段、3=已有章节。
+const setupStep = computed(() => {
+  if (saveChapters.value.length > 0) return 3
+  if (outlinePhases.value.length > 0 || outline.value.trim()) return 2
+  if (idea.value.trim()) return 1
+  return 0
+})
 
 const preview = ref<PreviewContextResponse | null>(null)
 const previewLoading = ref(false)
@@ -92,6 +100,7 @@ const selectedChapterId = ref<string>('')
 const saveChaptersRequestId = ref(0)
 const persistedMessage = ref<string | null>(null)
 const savedChapterId = ref<string | null>(null)
+const generationUsage = ref<GenerationTokenUsage | null>(null)
 
 const previewAbort = new AbortController()
 const previewRequestController = ref<AbortController | null>(null)
@@ -427,6 +436,7 @@ function clearOutput() {
   generateStatus.value = null
   persistedMessage.value = null
   savedChapterId.value = null
+  generationUsage.value = null
 }
 
 async function loadNovel() {
@@ -439,6 +449,10 @@ async function loadNovel() {
     lastSavedIdea.value = idea.value
     lastSavedOutline.value = outline.value
     await loadOutlinePhases()
+    // 新小说还没有 Idea 或大纲时，默认停在「大纲」标签页，引导先填想法/生成大纲再写章节。
+    if (!idea.value.trim() && !outline.value.trim()) {
+      activeTab.value = 'outline'
+    }
   } catch (err) {
     novelError.value = err instanceof Error ? err.message : '加载失败'
   } finally {
@@ -586,6 +600,7 @@ async function onGenerate() {
   cancelInFlight.value = false
   persistedMessage.value = null
   savedChapterId.value = null
+  generationUsage.value = null
 
   const controller = new AbortController()
   generateAbort.value = controller
@@ -638,6 +653,7 @@ async function onGenerate() {
     generateStatus.value = terminalUpdate.status
     generateError.value = terminalUpdate.error
     savedChapterId.value = terminalUpdate.persistedChapterId
+    generationUsage.value = terminalUpdate.usage
     persistedMessage.value = terminalUpdate.persistedChapterIds.length > 1
       ? `${terminal.message || `已自动拆为 ${terminalUpdate.persistedChapterIds.length} 章`}：${terminalUpdate.persistedChapterIds.join('、')}`
       : terminalUpdate.persistedChapterId
@@ -723,6 +739,27 @@ onMounted(() => {
         </div>
       </div>
 
+      <div class="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-paper px-4 py-2 text-[11px] text-muted">
+        <span class="font-semibold text-ink-soft">创作步骤</span>
+        <span :class="setupStep >= 1 ? 'text-emerald-700' : 'text-accent-ink'">① 填写 Idea</span>
+        <span>→</span>
+        <span :class="setupStep >= 2 ? 'text-emerald-700' : setupStep === 1 ? 'text-accent-ink' : ''">② 生成/编辑大纲与阶段</span>
+        <span>→</span>
+        <span :class="setupStep >= 3 ? 'text-emerald-700' : setupStep === 2 ? 'text-accent-ink' : ''">③ 生成章节</span>
+        <span
+          v-if="setupStep < 3"
+          class="ml-auto"
+        >
+          <button
+            class="rounded border border-accent bg-accent-soft px-2 py-0.5 font-semibold text-accent-ink transition hover:bg-accent-hover"
+            type="button"
+            @click="activeTab = setupStep <= 1 ? 'outline' : 'create'"
+          >
+            {{ setupStep <= 1 ? '去填写 Idea / 大纲' : '去生成章节' }}
+          </button>
+        </span>
+      </div>
+
       <OutlinePanel
         v-show="activeTab === 'outline'"
         v-model:idea="idea"
@@ -787,6 +824,7 @@ onMounted(() => {
             :generate-error="generateError"
             :persisted-message="persistedMessage"
             :saved-chapter-id="savedChapterId"
+            :usage="generationUsage"
             @edit-saved="goEditSavedChapter"
           />
         </div>

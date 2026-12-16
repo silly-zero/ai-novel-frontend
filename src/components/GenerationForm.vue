@@ -84,7 +84,7 @@ function onSelectedChapterChange(event: Event) {
       输入
     </div>
 
-    <div class="mt-4 grid gap-4 md:grid-cols-2">
+    <div class="mt-4 grid gap-4 md:grid-cols-[minmax(0,8rem)_1fr]">
       <div>
         <div class="text-xs font-semibold text-ink-soft">
           章节序号
@@ -99,21 +99,21 @@ function onSelectedChapterChange(event: Event) {
         >
       </div>
 
-      <div class="flex items-end justify-between gap-3">
+      <div class="flex flex-wrap items-end justify-end gap-2">
         <router-link
-          class="inline-flex w-full items-center justify-center rounded-md border border-line bg-cream-deep px-3 py-2 text-xs font-semibold text-ink transition hover:bg-line"
+          class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md border border-line bg-cream-deep px-3 py-2 text-xs font-semibold text-ink transition hover:bg-line"
           :to="{ name: 'novel-reader', params: { novelId } }"
         >
           阅读整本
         </router-link>
         <router-link
-          class="inline-flex w-full items-center justify-center rounded-md border border-line bg-cream-deep px-3 py-2 text-xs font-semibold text-ink transition hover:bg-line"
+          class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md border border-line bg-cream-deep px-3 py-2 text-xs font-semibold text-ink transition hover:bg-line"
           :to="{ name: 'codex', params: { novelId } }"
         >
           设定集
         </router-link>
         <router-link
-          class="inline-flex w-full items-center justify-center rounded-md border border-line bg-cream-deep px-3 py-2 text-xs font-semibold text-ink transition hover:bg-line"
+          class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md border border-line bg-cream-deep px-3 py-2 text-xs font-semibold text-ink transition hover:bg-line"
           :to="{ name: 'home' }"
         >
           返回列表

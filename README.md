@@ -30,6 +30,8 @@ pnpm dev
 
 创作工作台内嵌上下文预览，调用后端 `preview-context` JSON API；章节生成通过 SSE 接收正文和重写事件，也支持停止并取消后端生成。项目没有独立预览页面。
 
+界面支持浅色/暗色主题：顶栏右侧可切换，偏好保存在 `localStorage`，未设置时跟随系统 `prefers-color-scheme`。颜色 token 定义在 `src/style.css` 的 CSS 变量中（`tailwind.config.js` 引用这些变量），暗色模式下自动切换。
+
 ## 常用检查
 
 ```bash

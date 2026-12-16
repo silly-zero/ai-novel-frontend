@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { RefreshCcw } from 'lucide-vue-next'
+import { Moon, RefreshCcw, Sun } from 'lucide-vue-next'
+import { useTheme } from '@/composables/useTheme'
 
 type Props = {
   title: string
@@ -10,6 +11,8 @@ type Props = {
 }
 
 const props = defineProps<Props>()
+
+const { isDark, toggleTheme } = useTheme()
 
 const rightText = computed(() => {
   if (!props.rightLabel) return ''
@@ -35,19 +38,38 @@ function onClick() {
         </div>
       </div>
 
-      <button
-        v-if="rightLabel"
-        class="inline-flex items-center gap-2 rounded-md border border-line bg-cream-deep px-3 py-1.5 text-xs font-medium text-ink transition hover:bg-line disabled:cursor-not-allowed disabled:opacity-60"
-        :disabled="rightDisabled"
-        type="button"
-        @click="onClick"
-      >
-        <RefreshCcw
-          class="h-4 w-4"
-          :class="rightLoading ? 'animate-spin' : ''"
-        />
-        <span>{{ rightText }}</span>
-      </button>
+      <div class="flex items-center gap-2">
+        <button
+          class="inline-flex items-center justify-center rounded-md border border-line bg-cream-deep p-1.5 text-ink transition hover:bg-line"
+          type="button"
+          :aria-label="isDark ? '切换到浅色模式' : '切换到暗色模式'"
+          :title="isDark ? '切换到浅色模式' : '切换到暗色模式'"
+          @click="toggleTheme"
+        >
+          <Sun
+            v-if="isDark"
+            class="h-4 w-4"
+          />
+          <Moon
+            v-else
+            class="h-4 w-4"
+          />
+        </button>
+
+        <button
+          v-if="rightLabel"
+          class="inline-flex items-center gap-2 rounded-md border border-line bg-cream-deep px-3 py-1.5 text-xs font-medium text-ink transition hover:bg-line disabled:cursor-not-allowed disabled:opacity-60"
+          :disabled="rightDisabled"
+          type="button"
+          @click="onClick"
+        >
+          <RefreshCcw
+            class="h-4 w-4"
+            :class="rightLoading ? 'animate-spin' : ''"
+          />
+          <span>{{ rightText }}</span>
+        </button>
+      </div>
     </div>
   </div>
 </template>

@@ -2,7 +2,22 @@
 @tailwind components;
 @tailwind utilities;
 
+/* 浅色主题 token（默认）。暗色 token 见下方 .dark。 */
 :root {
+  --color-cream: 251 246 236; /* #FBF6EC */
+  --color-cream-deep: 246 238 221; /* #F6EEDD */
+  --color-paper: 255 255 255; /* #FFFFFF */
+  --color-paper-soft: 253 247 238; /* #FDF7EE */
+  --color-ink: 58 49 40; /* #3A3128 */
+  --color-ink-soft: 92 81 66; /* #5C5142 */
+  --color-muted: 148 136 122; /* #94887A */
+  --color-line: 234 223 203; /* #EADFCB */
+  --color-line-strong: 223 208 181; /* #DFD0B5 */
+  --color-accent: 232 163 61; /* #E8A33D */
+  --color-accent-hover: 217 145 43; /* #D9912B */
+  --color-accent-soft: 251 239 216; /* #FBEFD8 */
+  --color-accent-ink: 138 90 22; /* #8A5A16 */
+
   font-family:
     -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica,
     Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji';
@@ -15,14 +30,44 @@
   -moz-osx-font-smoothing: grayscale;
 
   color-scheme: light;
-  color: #3a3128;
-  background-color: #fbf6ec;
+  color: rgb(var(--color-ink));
+  background-color: rgb(var(--color-cream));
+}
+
+/* 暗色主题 token：由 useTheme 在 <html> 上切换 .dark class。 */
+.dark {
+  --color-cream: 26 24 22; /* #1A1816 */
+  --color-cream-deep: 35 32 29; /* #23201D */
+  --color-paper: 43 39 35; /* #2B2723 */
+  --color-paper-soft: 38 34 31; /* #26221F */
+  --color-ink: 236 228 216; /* #ECE4D8 */
+  --color-ink-soft: 201 190 174; /* #C9BEAE */
+  --color-muted: 154 142 128; /* #9A8E80 */
+  --color-line: 64 58 51; /* #403A33 */
+  --color-line-strong: 88 79 68; /* #584F44 */
+  --color-accent: 232 163 61; /* #E8A33D */
+  --color-accent-hover: 240 180 92; /* #F0B45C */
+  --color-accent-soft: 68 52 28; /* #44341C */
+  --color-accent-ink: 245 206 140; /* #F5CE8C */
+
+  color-scheme: dark;
 }
 
 html,
 body,
 #app {
-  background-color: #fbf6ec;
-  color: #3a3128;
+  background-color: rgb(var(--color-cream));
+  color: rgb(var(--color-ink));
 }
 
+/* 语义色（错误/成功/警告）在暗色模式下提高亮度，避免深色底上对比度不足。
+   组件大量使用 text-red-700 / text-emerald-700 / text-amber-700 等固定类名，
+   这里用 .dark 选择器统一覆盖，不逐个组件加 dark: 变体。 */
+.dark .text-red-700 { color: rgb(252 165 165); }
+.dark .text-red-600 { color: rgb(248 113 113); }
+.dark .text-emerald-700 { color: rgb(110 231 183); }
+.dark .text-amber-700 { color: rgb(252 211 77); }
+
+/* 强调按钮（amber 底 + text-ink）：暗色下 text-ink 变浅，与 amber 底对比不足，
+   这里固定为深色文字，保持按钮可读。 */
+.dark .bg-accent.text-ink { color: rgb(26 24 22); }

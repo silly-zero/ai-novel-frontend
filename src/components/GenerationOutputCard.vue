@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue'
+import type { GenerationTokenUsage } from '@/utils/api'
 
 const props = defineProps<{
   output: string
@@ -7,6 +8,7 @@ const props = defineProps<{
   generateError: string | null
   persistedMessage: string | null
   savedChapterId: string | null
+  usage?: GenerationTokenUsage | null
 }>()
 
 const emit = defineEmits<{ editSaved: [] }>()
@@ -107,6 +109,14 @@ watch(
     />
     <div class="mt-2 text-[11px] text-muted">
       生成结果由后端直接保存；如需修改正文，请进入章节编辑页。
+    </div>
+    <div
+      v-if="usage"
+      class="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-muted"
+    >
+      <span class="rounded bg-cream-deep px-2 py-0.5">输入 {{ usage.prompt_tokens }} tokens</span>
+      <span class="rounded bg-cream-deep px-2 py-0.5">输出 {{ usage.completion_tokens }} tokens</span>
+      <span class="rounded bg-cream-deep px-2 py-0.5">合计 {{ usage.total_tokens }} tokens</span>
     </div>
     <div
       v-if="persistedMessage"

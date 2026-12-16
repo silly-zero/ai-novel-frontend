@@ -28,7 +28,8 @@ export type ChapterItem = {
   id: string
   novel_id: string
   title: string
-  content: string
+  // 列表/小说详情接口不返回正文，正文按需通过 getChapter 加载。
+  content?: string
   word_count: number
   order: number
   status: string
@@ -40,6 +41,7 @@ export type ChapterItem = {
 }
 
 export type ChapterDetailItem = ChapterItem & {
+  content: string
   derived_tasks: DerivedTaskItem[]
 }
 
@@ -606,6 +608,11 @@ export function getChapter(id: string, signal?: AbortSignal) {
   return apiGet<GetChapterResponse>(`/api/v1/chapters/${encodeURIComponent(id)}`, signal)
 }
 
+// novelExportUrl 返回导出下载地址（TXT 或 Markdown）。
+export function novelExportUrl(novelId: string, format: 'txt' | 'md' = 'txt') {
+  return withBaseUrl(withQuery(`/api/v1/novels/${encodeURIComponent(novelId)}/export`, { format }))
+}
+
 export function createChapter(novelId: string, payload: CreateChapterRequest = {}, signal?: AbortSignal) {
   return apiJson<CreateChapterResponse>(
     'POST',
@@ -676,6 +683,12 @@ export type GenerateStreamEvent = {
   data: string
 }
 
+export type GenerationTokenUsage = {
+  prompt_tokens: number
+  completion_tokens: number
+  total_tokens: number
+}
+
 export type GenerationTerminal = {
   generation_id: string
   status: 'success' | 'error' | 'cancelled'
@@ -683,6 +696,7 @@ export type GenerationTerminal = {
   chapter_id?: string
   chapter_ids?: string[]
   persisted?: boolean
+  usage?: GenerationTokenUsage
 }
 
 export type CancelGenerationResponse = {

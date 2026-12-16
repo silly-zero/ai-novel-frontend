@@ -1,4 +1,4 @@
-import type { GenerateStreamEvent, GenerationContextDetail, GenerationContextMeta, GenerationTerminal } from '@/utils/api'
+import type { GenerateStreamEvent, GenerationContextDetail, GenerationContextMeta, GenerationTerminal, GenerationTokenUsage } from '@/utils/api'
 
 export type GenerationUIState = 'idle' | 'running' | 'cancelling' | 'success' | 'error' | 'cancelled'
 
@@ -24,6 +24,7 @@ export type GenerationTerminalUpdate = {
   hasGenerated: boolean
   persistedChapterId: string | null
   persistedChapterIds: string[]
+  usage: GenerationTokenUsage | null
 }
 
 function parseGenerationContextMeta(value: unknown): GenerationContextMeta {
@@ -155,6 +156,9 @@ export function reduceGenerationTerminal(terminal: GenerationTerminal): Generati
   const persistedChapterId = persistedChapterIds[0] ?? null
   const success = terminal.status === 'success'
   const persistedError = terminal.status === 'error' && persistedChapterId !== null
+  const usage = terminal.usage && Number.isFinite(terminal.usage.total_tokens)
+    ? terminal.usage
+    : null
   return {
     state: terminal.status,
     status:
@@ -173,5 +177,6 @@ export function reduceGenerationTerminal(terminal: GenerationTerminal): Generati
     hasGenerated: success || persistedError,
     persistedChapterId,
     persistedChapterIds,
+    usage,
   }
 }
