@@ -15,8 +15,8 @@ import {
 import {
   derivedStatusClass,
   derivedStatusLabel,
+  derivedTaskDisplayStatusLabel,
   derivedTaskLabel,
-  derivedTaskStatusLabel,
 } from '@/utils/derivedState'
 import { confirmAction } from '@/utils/confirm'
 
@@ -309,7 +309,7 @@ onUnmounted(() => {
             >
               <div class="flex items-center justify-between gap-2">
                 <span class="text-xs font-semibold text-ink">{{ derivedTaskLabel(task.handler_key) }}</span>
-                <span class="text-[11px] text-muted">{{ derivedTaskStatusLabel(task.status) }}</span>
+                <span class="text-[11px] text-muted">{{ derivedTaskDisplayStatusLabel(task) }}</span>
               </div>
               <div class="mt-1 text-[11px] text-muted">
                 尝试 {{ task.attempts }} 次

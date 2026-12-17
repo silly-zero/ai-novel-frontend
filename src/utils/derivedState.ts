@@ -47,3 +47,13 @@ export function derivedTaskStatusLabel(status: DerivedTaskStatus): string {
       return '失败'
   }
 }
+
+// 降级任务：状态为 Ready 但保留了 last_error（如结构化抽取失败后退回简单摘要）。
+export function derivedTaskIsDegraded(task: { status: DerivedTaskStatus; last_error?: string }): boolean {
+  return task.status === 'Ready' && Boolean(task.last_error && task.last_error.trim() !== '')
+}
+
+export function derivedTaskDisplayStatusLabel(task: { status: DerivedTaskStatus; last_error?: string }): string {
+  if (derivedTaskIsDegraded(task)) return '已完成（降级）'
+  return derivedTaskStatusLabel(task.status)
+}

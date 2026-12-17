@@ -256,6 +256,7 @@ export type CodexWorldSetting = {
 export type CodexMemory = {
   id: string
   content: string
+  type?: string
   chapter_index?: number
   chapter_id?: string
   chapter_status?: string

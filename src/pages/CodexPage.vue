@@ -30,6 +30,20 @@ const savingKey = ref<string | null>(null)
 
 const abort = new AbortController()
 
+const memoryTypeLabels: Record<string, string> = {
+  plot_summary: '摘要',
+  event: '事件',
+  character: '角色',
+  relationship: '关系',
+  world: '设定',
+  foreshadow: '伏笔',
+}
+
+function memoryTypeLabel(type?: string): string {
+  if (!type) return ''
+  return memoryTypeLabels[type] ?? type
+}
+
 async function refresh() {
   isLoading.value = true
   errorMessage.value = null
@@ -460,6 +474,7 @@ onUnmounted(() => {
           >
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-center gap-2 text-[11px] text-muted">
+                <span v-if="m.type">{{ memoryTypeLabel(m.type) }}</span>
                 <span v-if="m.chapter_index">第 {{ m.chapter_index }} 章</span>
                 <span v-if="m.chapter_status">{{ m.chapter_status }}</span>
                 <span>{{ new Date(m.created_at).toLocaleString() }}</span>
