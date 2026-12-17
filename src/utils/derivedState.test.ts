@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
+  derivedPollLabel,
   derivedStatusClass,
   derivedStatusLabel,
   derivedTaskDisplayStatusLabel,
   derivedTaskIsDegraded,
   derivedTaskLabel,
   derivedTaskStatusLabel,
+  nextDerivedPollDelay,
 } from './derivedState'
 
 describe('derived state labels', () => {
@@ -32,5 +34,22 @@ describe('derived state labels', () => {
     expect(derivedTaskDisplayStatusLabel({ status: 'Ready', last_error: 'degraded: x' })).toBe('已完成（降级）')
     expect(derivedTaskDisplayStatusLabel({ status: 'Ready' })).toBe('已就绪')
     expect(derivedTaskDisplayStatusLabel({ status: 'Failed', last_error: 'failed' })).toBe('失败')
+  })
+})
+
+describe('derived polling', () => {
+  it('only polls while Pending and under the attempt cap', () => {
+    expect(nextDerivedPollDelay('Pending', 0)).toBe(3000)
+    expect(nextDerivedPollDelay('Pending', 11, { maxAttempts: 12 })).toBe(3000)
+    expect(nextDerivedPollDelay('Pending', 12, { maxAttempts: 12 })).toBeNull()
+    expect(nextDerivedPollDelay('Ready', 0)).toBeNull()
+    expect(nextDerivedPollDelay('Failed', 0)).toBeNull()
+    expect(nextDerivedPollDelay(undefined, 0)).toBeNull()
+  })
+
+  it('labels pending derived processing distinctly', () => {
+    expect(derivedPollLabel('Pending')).toBe('正在生成辅助数据（记忆/角色/世界观）…')
+    expect(derivedPollLabel('Ready')).toBe('派生已就绪')
+    expect(derivedPollLabel(undefined)).toBe('')
   })
 })

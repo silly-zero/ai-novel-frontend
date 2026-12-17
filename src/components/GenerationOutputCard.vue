@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue'
-import type { GenerationTokenUsage } from '@/utils/api'
+import type { DerivedStatus, GenerationTokenUsage } from '@/utils/api'
+import { derivedStatusClass } from '@/utils/derivedState'
 
 const props = defineProps<{
   output: string
@@ -9,6 +10,8 @@ const props = defineProps<{
   persistedMessage: string | null
   savedChapterId: string | null
   usage?: GenerationTokenUsage | null
+  derivedLabel?: string
+  derivedStatus?: DerivedStatus
 }>()
 
 const emit = defineEmits<{ editSaved: [] }>()
@@ -123,6 +126,13 @@ watch(
       class="mt-3 rounded-md border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-700"
     >
       {{ persistedMessage }}
+    </div>
+    <div
+      v-if="derivedLabel"
+      class="mt-2 inline-flex items-center rounded border px-2 py-0.5 text-[11px]"
+      :class="derivedStatus ? derivedStatusClass(derivedStatus) : 'border-line bg-cream-deep text-muted'"
+    >
+      {{ derivedLabel }}
     </div>
     <button
       v-if="savedChapterId"

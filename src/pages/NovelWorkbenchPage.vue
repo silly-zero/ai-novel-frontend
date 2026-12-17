@@ -10,6 +10,7 @@ import {
   APIResponseError,
   APITimeoutError,
   cancelGeneration,
+  getChapter,
   getNovel,
   listChapters,
   createOutlinePhase,
@@ -19,7 +20,7 @@ import {
   streamGenerateChapter,
   updateNovel,
 } from '@/utils/api'
-import type { ChapterItem, GenerateChapterRequest, GenerationContextMeta, GenerationTokenUsage, OutlinePhase, PreviewContextResponse, PreviewContextParams } from '@/utils/api'
+import type { ChapterItem, DerivedStatus, GenerateChapterRequest, GenerationContextMeta, GenerationTokenUsage, OutlinePhase, PreviewContextResponse, PreviewContextParams } from '@/utils/api'
 import {
   reduceGenerationEvent,
   reduceGenerationTerminal,
@@ -27,6 +28,7 @@ import {
 import type { GenerationUIState } from '@/utils/generationState'
 import { resolveGenerationTarget, type GenerationTargetMode } from '@/utils/generationTarget'
 import { confirmAction } from '@/utils/confirm'
+import { derivedPollLabel, nextDerivedPollDelay } from '@/utils/derivedState'
 
 const route = useRoute()
 const router = useRouter()
@@ -101,6 +103,9 @@ const saveChaptersRequestId = ref(0)
 const persistedMessage = ref<string | null>(null)
 const savedChapterId = ref<string | null>(null)
 const generationUsage = ref<GenerationTokenUsage | null>(null)
+const derivedStatus = ref<DerivedStatus | undefined>(undefined)
+let derivedPollTimer: ReturnType<typeof setTimeout> | null = null
+let derivedPollToken = 0
 
 const previewAbort = new AbortController()
 const previewRequestController = ref<AbortController | null>(null)
@@ -518,6 +523,38 @@ async function loadSaveChapters(): Promise<boolean> {
   }
 }
 
+function stopDerivedPoll() {
+  derivedPollToken++
+  if (derivedPollTimer) {
+    clearTimeout(derivedPollTimer)
+    derivedPollTimer = null
+  }
+}
+
+// pollDerivedStatus 在章节落库后轮询派生处理状态（记忆/角色/世界观），
+// 派生在后台进行，terminal 成功时通常仍为 Pending。达到上限或页面卸载时停止。
+function pollDerivedStatus(chapterId: string, attempts = 0) {
+  const token = ++derivedPollToken
+  void getChapter(chapterId, previewAbort.signal)
+    .then((res) => {
+      if (token !== derivedPollToken) return
+      const status = res.item.derived_status
+      derivedStatus.value = status
+      const delay = nextDerivedPollDelay(status, attempts)
+      if (delay !== null) {
+        derivedPollTimer = setTimeout(() => pollDerivedStatus(chapterId, attempts + 1), delay)
+      } else {
+        derivedPollTimer = null
+        // 终态后刷新章节列表，确保列表里的派生状态同步。
+        if (status !== 'Pending') void loadSaveChapters()
+      }
+    })
+    .catch(() => {
+      if (token !== derivedPollToken) return
+      derivedPollTimer = null
+    })
+}
+
 function goEditSavedChapter() {
   if (!savedChapterId.value) return
   void router.push({ name: 'chapter-edit', params: { chapterId: savedChapterId.value } })
@@ -661,9 +698,13 @@ async function onGenerate() {
           ? `正文已保存到章节 ${terminalUpdate.persistedChapterId}`
           : terminal.message || `正文已保存到章节 ${terminalUpdate.persistedChapterId}，请前往编辑页处理派生失败`
         : null
+    stopDerivedPoll()
+    derivedStatus.value = undefined
     if (terminalUpdate.persistedChapterId) {
       await loadSaveChapters()
       selectedChapterId.value = terminalUpdate.persistedChapterId
+      derivedStatus.value = 'Pending'
+      pollDerivedStatus(terminalUpdate.persistedChapterId)
     } else {
       void loadSaveChapters()
     }
@@ -687,6 +728,7 @@ async function onGenerate() {
 }
 
 onUnmounted(() => {
+  stopDerivedPoll()
   previewAbort.abort()
   previewRequestController.value?.abort()
   previewSaveController.value?.abort()
@@ -824,6 +866,8 @@ onMounted(() => {
             :generate-error="generateError"
             :persisted-message="persistedMessage"
             :saved-chapter-id="savedChapterId"
+            :derived-label="derivedPollLabel(derivedStatus)"
+            :derived-status="derivedStatus"
             :usage="generationUsage"
             @edit-saved="goEditSavedChapter"
           />

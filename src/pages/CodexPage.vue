@@ -327,6 +327,12 @@ onUnmounted(() => {
                 />
               </div>
             </div>
+            <div
+              v-if="c.aliases?.length"
+              class="mt-3 text-[11px] text-muted"
+            >
+              别称：{{ c.aliases.join('、') }}
+            </div>
             <div class="mt-3">
               <div class="text-[11px] font-semibold text-ink-soft">
                 当前状态（影响后续章节）

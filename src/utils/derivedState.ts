@@ -57,3 +57,23 @@ export function derivedTaskDisplayStatusLabel(task: { status: DerivedTaskStatus;
   if (derivedTaskIsDegraded(task)) return '已完成（降级）'
   return derivedTaskStatusLabel(task.status)
 }
+
+// 派生状态轮询计划：生成落库后派生处理仍在后台进行（Pending→Ready/Failed）。
+// 返回下一次应等待的毫秒数；返回 null 表示无需再轮询（已终态或达到上限）。
+export function nextDerivedPollDelay(
+  status: DerivedStatus | undefined,
+  attempts: number,
+  options: { maxAttempts?: number; intervalMs?: number } = {},
+): number | null {
+  const maxAttempts = options.maxAttempts ?? 12
+  const intervalMs = options.intervalMs ?? 3000
+  if (status !== 'Pending') return null
+  if (attempts >= maxAttempts) return null
+  return intervalMs
+}
+
+export function derivedPollLabel(status: DerivedStatus | undefined): string {
+  if (!status) return ''
+  if (status === 'Pending') return '正在生成辅助数据（记忆/角色/世界观）…'
+  return derivedStatusLabel(status)
+}

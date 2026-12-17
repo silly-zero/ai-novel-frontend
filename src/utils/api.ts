@@ -231,6 +231,7 @@ export type CodexCharacter = {
   personality: string
   background: string
   current_status: string
+  aliases?: string[]
   updated_at: string
 }
 
