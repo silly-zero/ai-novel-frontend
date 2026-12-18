@@ -261,6 +261,7 @@ export type CodexMemory = {
   chapter_index?: number
   chapter_id?: string
   chapter_status?: string
+  foreshadow_status?: 'open' | 'resolved'
   created_at: string
 }
 
@@ -286,6 +287,37 @@ export type PatchCodexWorldRequest = {
   name?: string
   description?: string
   current_state?: string
+}
+
+export type CreateCodexCharacterRequest = {
+  name: string
+  gender?: string
+  age?: number
+  appearance?: string
+  personality?: string
+  background?: string
+  current_status?: string
+}
+
+export type CreateCodexWorldRequest = {
+  category?: string
+  name: string
+  description?: string
+  current_state?: string
+}
+
+export type CreateCodexRelationshipRequest = {
+  source_character_id: number
+  target_character_id: number
+  relation_type: string
+  description?: string
+}
+
+export type ReviseChapterRequest = {
+  context_before?: string
+  selection?: string
+  context_after?: string
+  instruction?: string
 }
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? ''
@@ -550,6 +582,59 @@ export function patchCodexCharacter(
   )
 }
 
+export function createCodexCharacter(
+  novelId: string,
+  payload: CreateCodexCharacterRequest,
+  signal?: AbortSignal,
+) {
+  return apiJson<{ item: CodexCharacter }>(
+    'POST',
+    `/api/v1/novels/${encodeURIComponent(novelId)}/characters`,
+    payload,
+    signal,
+  )
+}
+
+export function createCodexWorldSetting(
+  novelId: string,
+  payload: CreateCodexWorldRequest,
+  signal?: AbortSignal,
+) {
+  return apiJson<{ item: CodexWorldSetting }>(
+    'POST',
+    `/api/v1/novels/${encodeURIComponent(novelId)}/world-settings`,
+    payload,
+    signal,
+  )
+}
+
+export function createCodexRelationship(
+  novelId: string,
+  payload: CreateCodexRelationshipRequest,
+  signal?: AbortSignal,
+) {
+  return apiJson<{ item: CodexRelationship }>(
+    'POST',
+    `/api/v1/novels/${encodeURIComponent(novelId)}/relationships`,
+    payload,
+    signal,
+  )
+}
+
+export function patchCodexMemory(
+  novelId: string,
+  memoryId: string,
+  payload: { foreshadow_status: 'open' | 'resolved' },
+  signal?: AbortSignal,
+) {
+  return apiJson<{ item: CodexMemory }>(
+    'PATCH',
+    `/api/v1/novels/${encodeURIComponent(novelId)}/memories/${encodeURIComponent(memoryId)}`,
+    payload,
+    signal,
+  )
+}
+
 export function patchCodexWorldSetting(
   novelId: string,
   settingId: string,
@@ -608,6 +693,114 @@ export function listChapters(
 
 export function getChapter(id: string, signal?: AbortSignal) {
   return apiGet<GetChapterResponse>(`/api/v1/chapters/${encodeURIComponent(id)}`, signal)
+}
+
+// reviseChapterStream 流式请求章节局部改写/续写，token 事件通过 onToken 回调，返回终态。
+export async function reviseChapterStream(
+  chapterId: string,
+  payload: ReviseChapterRequest,
+  signal: AbortSignal,
+  onToken: (token: string) => void,
+): Promise<GenerationTerminal> {
+  const res = await fetch(withBaseUrl(`/api/v1/chapters/${encodeURIComponent(chapterId)}/revise`), {
+    method: 'POST',
+    headers: {
+      Accept: 'text/event-stream',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+    signal,
+  })
+  if (!res.ok) {
+    const body = (await res.text().catch(() => '')).trim()
+    const message = body ? `${res.status} ${res.statusText}: ${body}` : `${res.status} ${res.statusText}`
+    throw new Error(message)
+  }
+  if (!res.body) {
+    throw new Error('改写响应不支持流式读取')
+  }
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let eventName = 'message'
+  let dataLines: string[] = []
+  let startedGenerationId: string | null = null
+  let terminal: GenerationTerminal | null = null
+
+  const dispatch = () => {
+    if (dataLines.length === 0) {
+      eventName = 'message'
+      return
+    }
+    const event = { event: eventName, data: dataLines.join('\n') }
+    eventName = 'message'
+    dataLines = []
+    if (terminal) throw new Error('改写终态后收到额外事件')
+    if (event.event === 'terminal') {
+      const parsed = JSON.parse(event.data || '{}') as Partial<GenerationTerminal>
+      if (typeof parsed.generation_id !== 'string' || !['success', 'error', 'cancelled'].includes(parsed.status ?? '')) {
+        throw new Error('改写终态格式无效')
+      }
+      if (!startedGenerationId || parsed.generation_id !== startedGenerationId) {
+        throw new Error('改写终态与当前任务不匹配')
+      }
+      terminal = parsed as GenerationTerminal
+      return
+    }
+    if (!['start', 'token'].includes(event.event)) {
+      throw new Error(`未知改写事件：${event.event}`)
+    }
+    if (event.event === 'start') {
+      const parsed = JSON.parse(event.data || '{}') as { generation_id?: unknown }
+      if (typeof parsed.generation_id !== 'string' || !parsed.generation_id) {
+        throw new Error('改写开始事件格式无效')
+      }
+      if (startedGenerationId) throw new Error('重复的改写开始事件')
+      startedGenerationId = parsed.generation_id
+    } else if (!startedGenerationId) {
+      throw new Error('改写开始前收到过程事件')
+    }
+    if (event.event === 'token') {
+      const parsed = JSON.parse(event.data || '{}') as { token?: unknown }
+      if (typeof parsed.token !== 'string') throw new Error('改写 Token 格式无效')
+      onToken(parsed.token)
+    }
+  }
+
+  const processLine = (line: string) => {
+    if (line === '') {
+      dispatch()
+      return
+    }
+    if (line.startsWith(':')) return
+    const separator = line.indexOf(':')
+    const field = separator === -1 ? line : line.slice(0, separator)
+    let value = separator === -1 ? '' : line.slice(separator + 1)
+    if (value.startsWith(' ')) value = value.slice(1)
+    if (field === 'event') eventName = value || 'message'
+    if (field === 'data') dataLines.push(value)
+  }
+
+  let streamDone = false
+  try {
+    while (!streamDone) {
+      const { done, value } = await reader.read()
+      streamDone = done
+      buffer += decoder.decode(value, { stream: !done })
+      const lines = buffer.split(/\r?\n/)
+      buffer = lines.pop() ?? ''
+      for (const line of lines) processLine(line)
+    }
+    if (buffer !== '') processLine(buffer)
+    dispatch()
+    if (!terminal) throw new Error('改写连接提前结束')
+    return terminal
+  } catch (err) {
+    await reader.cancel().catch(() => undefined)
+    throw err
+  } finally {
+    reader.releaseLock()
+  }
 }
 
 // novelExportUrl 返回导出下载地址（TXT 或 Markdown）。
@@ -698,6 +891,8 @@ export type GenerationTerminal = {
   chapter_id?: string
   chapter_ids?: string[]
   persisted?: boolean
+  // text 仅局部改写接口返回：终态携带完整替换文本。
+  text?: string
   usage?: GenerationTokenUsage
 }
 

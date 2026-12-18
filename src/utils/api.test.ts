@@ -8,6 +8,7 @@ import {
   patchOutlinePhase,
   previewContext,
   retryChapterDerived,
+  reviseChapterStream,
   streamGenerateChapter,
 } from './api'
 
@@ -204,6 +205,39 @@ describe('previewContext', () => {
     await previewContext({ novel_id: '7', chapter_index: undefined, idea: undefined }, new AbortController().signal)
     const [, init] = fetchMock.mock.calls[0]
     expect(JSON.parse(init.body)).toEqual({ novel_id: 7 })
+  })
+})
+
+describe('reviseChapterStream', () => {
+  it('streams replacement tokens and returns the terminal text', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(sseResponse([
+      'event: start\ndata: {"generation_id":"gen-1"}\n\n',
+      'event: token\ndata: {"token":"新的"}\n\nevent: token\ndata: {"token":"片段"}\n\n',
+      'event: terminal\ndata: {"generation_id":"gen-1","status":"success","text":"新的片段"}\n\n',
+    ]))
+    vi.stubGlobal('fetch', fetchMock)
+    const tokens: string[] = []
+    const terminal = await reviseChapterStream(
+      'chapter/1',
+      { selection: '旧片段', instruction: '润色' },
+      new AbortController().signal,
+      token => tokens.push(token),
+    )
+    expect(tokens).toEqual(['新的', '片段'])
+    expect(terminal.status).toBe('success')
+    expect(terminal.text).toBe('新的片段')
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe('/api/v1/chapters/chapter%2F1/revise')
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(init.body)).toEqual({ selection: '旧片段', instruction: '润色' })
+  })
+
+  it('rejects when the stream ends without a terminal event', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(sseResponse([
+      'event: start\ndata: {"generation_id":"gen-1"}\n\n',
+    ])))
+    await expect(reviseChapterStream('1', { selection: '片段' }, new AbortController().signal, () => undefined))
+      .rejects.toThrow('改写连接提前结束')
   })
 })
 

@@ -3,10 +3,14 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import TopNav from '@/components/TopNav.vue'
 import {
+  createCodexCharacter,
+  createCodexRelationship,
+  createCodexWorldSetting,
   deleteCodexMemory,
   deleteCodexRelationship,
   getCodex,
   patchCodexCharacter,
+  patchCodexMemory,
   patchCodexRelationship,
   patchCodexWorldSetting,
   type CodexCharacter,
@@ -28,6 +32,12 @@ const errorMessage = ref<string | null>(null)
 const statusMessage = ref<string | null>(null)
 const savingKey = ref<string | null>(null)
 const activeTab = ref<'characters' | 'relationships' | 'world' | 'memories'>('characters')
+const showCreateCharacter = ref(false)
+const newCharacter = ref({ name: '', gender: '', age: 0, appearance: '', personality: '', background: '', current_status: '' })
+const showCreateWorld = ref(false)
+const newWorld = ref({ category: '', name: '', description: '', current_state: '' })
+const showCreateRelationship = ref(false)
+const newRelationship = ref({ source_id: '', target_id: '', relation_type: '', description: '' })
 
 const PAGE_SIZE = 10
 const page = ref(1)
@@ -83,6 +93,9 @@ const tabs = computed(() => [
   { key: 'world' as const, label: '世界观设定', count: worldSettings.value.length },
   { key: 'memories' as const, label: '前情记忆', count: memories.value.length },
 ])
+
+const foreshadows = computed(() => memories.value.filter(m => m.type === 'foreshadow'))
+const openForeshadowCount = computed(() => foreshadows.value.filter(m => m.foreshadow_status !== 'resolved').length)
 
 const abort = new AbortController()
 
@@ -227,6 +240,108 @@ async function removeMemory(memory: CodexMemory) {
   }
 }
 
+async function addCharacter() {
+  if (savingKey.value) return
+  const name = newCharacter.value.name.trim()
+  if (!name) {
+    errorMessage.value = '角色姓名不能为空'
+    return
+  }
+  savingKey.value = 'create-character'
+  errorMessage.value = null
+  try {
+    const res = await createCodexCharacter(novelId.value, {
+      name,
+      gender: newCharacter.value.gender.trim(),
+      age: Number(newCharacter.value.age) || 0,
+      appearance: newCharacter.value.appearance.trim(),
+      personality: newCharacter.value.personality.trim(),
+      background: newCharacter.value.background.trim(),
+      current_status: newCharacter.value.current_status.trim(),
+    })
+    characters.value = [...characters.value, res.item]
+    newCharacter.value = { name: '', gender: '', age: 0, appearance: '', personality: '', background: '', current_status: '' }
+    showCreateCharacter.value = false
+    setStatus(`角色「${res.item.name}」已新增`)
+  } catch (err) {
+    errorMessage.value = err instanceof Error ? err.message : '新增角色失败'
+  } finally {
+    savingKey.value = null
+  }
+}
+
+async function addWorldSetting() {
+  if (savingKey.value) return
+  const name = newWorld.value.name.trim()
+  if (!name) {
+    errorMessage.value = '设定名称不能为空'
+    return
+  }
+  savingKey.value = 'create-world'
+  errorMessage.value = null
+  try {
+    const res = await createCodexWorldSetting(novelId.value, {
+      name,
+      category: newWorld.value.category.trim() || undefined,
+      description: newWorld.value.description.trim(),
+      current_state: newWorld.value.current_state.trim(),
+    })
+    worldSettings.value = [...worldSettings.value, res.item]
+    newWorld.value = { category: '', name: '', description: '', current_state: '' }
+    showCreateWorld.value = false
+    setStatus(`设定「${res.item.name}」已新增`)
+  } catch (err) {
+    errorMessage.value = err instanceof Error ? err.message : '新增世界观失败'
+  } finally {
+    savingKey.value = null
+  }
+}
+
+async function addRelationship() {
+  if (savingKey.value) return
+  const sourceId = Number(newRelationship.value.source_id)
+  const targetId = Number(newRelationship.value.target_id)
+  const relationType = newRelationship.value.relation_type.trim()
+  if (!sourceId || !targetId || !relationType) {
+    errorMessage.value = '请选择两个角色并填写关系类型'
+    return
+  }
+  savingKey.value = 'create-relationship'
+  errorMessage.value = null
+  try {
+    const res = await createCodexRelationship(novelId.value, {
+      source_character_id: sourceId,
+      target_character_id: targetId,
+      relation_type: relationType,
+      description: newRelationship.value.description.trim(),
+    })
+    relationships.value = [...relationships.value, res.item]
+    newRelationship.value = { source_id: '', target_id: '', relation_type: '', description: '' }
+    showCreateRelationship.value = false
+    setStatus('关系已新增')
+  } catch (err) {
+    errorMessage.value = err instanceof Error ? err.message : '新增关系失败'
+  } finally {
+    savingKey.value = null
+  }
+}
+
+async function toggleForeshadowResolved(memory: CodexMemory) {
+  if (savingKey.value) return
+  const next = memory.foreshadow_status === 'resolved' ? 'open' : 'resolved'
+  savingKey.value = `memory-status-${memory.id}`
+  errorMessage.value = null
+  try {
+    const res = await patchCodexMemory(novelId.value, memory.id, { foreshadow_status: next })
+    replaceById(memories.value, { ...memory, foreshadow_status: res.item.foreshadow_status })
+    setStatus(next === 'resolved' ? '伏笔已标记为已回收' : '伏笔已重新打开')
+  } catch (err) {
+    errorMessage.value = err instanceof Error ? err.message : '更新伏笔状态失败'
+  } finally {
+    savingKey.value = null
+  }
+}
+
 function replaceById<T extends { id: string }>(items: T[], updated: T) {
   const index = items.findIndex(item => item.id === updated.id)
   if (index >= 0) items[index] = updated
@@ -325,14 +440,111 @@ onUnmounted(() => {
           v-if="activeTab === 'characters'"
           class="rounded-lg border border-line bg-paper p-6"
         >
-          <div class="text-sm font-semibold text-ink">
-            角色卡（{{ characters.length }}）
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="text-sm font-semibold text-ink">
+              角色卡（{{ characters.length }}）
+            </div>
+            <button
+              class="rounded-md border border-accent bg-accent-soft px-3 py-1.5 text-xs font-semibold text-accent-ink transition hover:bg-accent-soft/70 disabled:cursor-not-allowed disabled:opacity-60"
+              :disabled="savingKey !== null"
+              type="button"
+              @click="showCreateCharacter = !showCreateCharacter"
+            >
+              {{ showCreateCharacter ? '取消新增' : '新增角色' }}
+            </button>
+          </div>
+          <div
+            v-if="showCreateCharacter"
+            class="mt-4 rounded-md border border-accent/50 bg-cream-deep p-4"
+          >
+            <div class="grid gap-3 md:grid-cols-2">
+              <div>
+                <div class="text-[11px] font-semibold text-ink-soft">
+                  姓名
+                </div>
+                <input
+                  v-model="newCharacter.name"
+                  class="mt-1 w-full rounded border border-line bg-paper px-2 py-1.5 text-xs text-ink outline-none focus:border-accent"
+                  placeholder="必填"
+                >
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <div class="text-[11px] font-semibold text-ink-soft">
+                    性别
+                  </div>
+                  <input
+                    v-model="newCharacter.gender"
+                    class="mt-1 w-full rounded border border-line bg-paper px-2 py-1.5 text-xs text-ink outline-none focus:border-accent"
+                  >
+                </div>
+                <div>
+                  <div class="text-[11px] font-semibold text-ink-soft">
+                    年龄
+                  </div>
+                  <input
+                    v-model.number="newCharacter.age"
+                    type="number"
+                    min="0"
+                    class="mt-1 w-full rounded border border-line bg-paper px-2 py-1.5 text-xs text-ink outline-none focus:border-accent"
+                  >
+                </div>
+              </div>
+            </div>
+            <div class="mt-3 grid gap-3 md:grid-cols-3">
+              <div>
+                <div class="text-[11px] font-semibold text-ink-soft">
+                  外貌
+                </div>
+                <textarea
+                  v-model="newCharacter.appearance"
+                  class="mt-1 min-h-16 w-full rounded border border-line bg-paper px-2 py-1.5 text-xs text-ink outline-none focus:border-accent"
+                />
+              </div>
+              <div>
+                <div class="text-[11px] font-semibold text-ink-soft">
+                  性格
+                </div>
+                <textarea
+                  v-model="newCharacter.personality"
+                  class="mt-1 min-h-16 w-full rounded border border-line bg-paper px-2 py-1.5 text-xs text-ink outline-none focus:border-accent"
+                />
+              </div>
+              <div>
+                <div class="text-[11px] font-semibold text-ink-soft">
+                  背景
+                </div>
+                <textarea
+                  v-model="newCharacter.background"
+                  class="mt-1 min-h-16 w-full rounded border border-line bg-paper px-2 py-1.5 text-xs text-ink outline-none focus:border-accent"
+                />
+              </div>
+            </div>
+            <div class="mt-3">
+              <div class="text-[11px] font-semibold text-ink-soft">
+                当前状态（影响后续章节）
+              </div>
+              <textarea
+                v-model="newCharacter.current_status"
+                class="mt-1 min-h-16 w-full rounded border border-line bg-paper px-2 py-1.5 text-xs text-ink outline-none focus:border-accent"
+              />
+            </div>
+            <div class="mt-3 flex items-center justify-end">
+              <button
+                class="rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
+                :disabled="savingKey !== null"
+                type="button"
+                @click="addCharacter"
+              >
+                {{ savingKey === 'create-character' ? '新增中...' : '新增角色' }}
+              </button>
+            </div>
           </div>
           <div
             v-if="!characters.length"
             class="mt-3 text-xs text-muted"
           >
-            暂无角色。生成章节后会自动提取。
+            暂无角色。生成章节后会自动提取，也可以手动新增。
           </div>
           <div
             v-for="c in pagedCharacters"
@@ -433,8 +645,95 @@ onUnmounted(() => {
           v-if="activeTab === 'relationships'"
           class="rounded-lg border border-line bg-paper p-6"
         >
-          <div class="text-sm font-semibold text-ink">
-            角色关系（{{ relationships.length }}）
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="text-sm font-semibold text-ink">
+              角色关系（{{ relationships.length }}）
+            </div>
+            <button
+              class="rounded-md border border-accent bg-accent-soft px-3 py-1.5 text-xs font-semibold text-accent-ink transition hover:bg-accent-soft/70 disabled:cursor-not-allowed disabled:opacity-60"
+              :disabled="savingKey !== null || characters.length < 2"
+              type="button"
+              @click="showCreateRelationship = !showCreateRelationship"
+            >
+              {{ showCreateRelationship ? '取消新增' : '新增关系' }}
+            </button>
+          </div>
+          <div
+            v-if="showCreateRelationship"
+            class="mt-4 rounded-md border border-accent/50 bg-cream-deep p-4"
+          >
+            <div class="grid gap-3 md:grid-cols-3">
+              <div>
+                <div class="text-[11px] font-semibold text-ink-soft">
+                  角色 A
+                </div>
+                <select
+                  v-model="newRelationship.source_id"
+                  class="mt-1 w-full rounded border border-line bg-paper px-2 py-1.5 text-xs text-ink outline-none focus:border-accent"
+                >
+                  <option value="">
+                    请选择角色
+                  </option>
+                  <option
+                    v-for="c in characters"
+                    :key="c.id"
+                    :value="c.id"
+                  >
+                    {{ c.name }}
+                  </option>
+                </select>
+              </div>
+              <div>
+                <div class="text-[11px] font-semibold text-ink-soft">
+                  关系类型
+                </div>
+                <input
+                  v-model="newRelationship.relation_type"
+                  class="mt-1 w-full rounded border border-line bg-paper px-2 py-1.5 text-xs text-ink outline-none focus:border-accent"
+                  placeholder="如：师徒、盟友、敌人"
+                >
+              </div>
+              <div>
+                <div class="text-[11px] font-semibold text-ink-soft">
+                  角色 B
+                </div>
+                <select
+                  v-model="newRelationship.target_id"
+                  class="mt-1 w-full rounded border border-line bg-paper px-2 py-1.5 text-xs text-ink outline-none focus:border-accent"
+                >
+                  <option value="">
+                    请选择角色
+                  </option>
+                  <option
+                    v-for="c in characters"
+                    :key="c.id"
+                    :value="c.id"
+                  >
+                    {{ c.name }}
+                  </option>
+                </select>
+              </div>
+            </div>
+            <div class="mt-3">
+              <div class="text-[11px] font-semibold text-ink-soft">
+                关系描述
+              </div>
+              <input
+                v-model="newRelationship.description"
+                class="mt-1 w-full rounded border border-line bg-paper px-2 py-1.5 text-xs text-ink outline-none focus:border-accent"
+                placeholder="可选"
+              >
+            </div>
+            <div class="mt-3 flex items-center justify-end">
+              <button
+                class="rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
+                :disabled="savingKey !== null"
+                type="button"
+                @click="addRelationship"
+              >
+                {{ savingKey === 'create-relationship' ? '新增中...' : '新增关系' }}
+              </button>
+            </div>
           </div>
           <div
             v-if="!relationships.length"
@@ -478,8 +777,73 @@ onUnmounted(() => {
           v-if="activeTab === 'world'"
           class="rounded-lg border border-line bg-paper p-6"
         >
-          <div class="text-sm font-semibold text-ink">
-            世界观设定（{{ worldSettings.length }}）
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="text-sm font-semibold text-ink">
+              世界观设定（{{ worldSettings.length }}）
+            </div>
+            <button
+              class="rounded-md border border-accent bg-accent-soft px-3 py-1.5 text-xs font-semibold text-accent-ink transition hover:bg-accent-soft/70 disabled:cursor-not-allowed disabled:opacity-60"
+              :disabled="savingKey !== null"
+              type="button"
+              @click="showCreateWorld = !showCreateWorld"
+            >
+              {{ showCreateWorld ? '取消新增' : '新增设定' }}
+            </button>
+          </div>
+          <div
+            v-if="showCreateWorld"
+            class="mt-4 rounded-md border border-accent/50 bg-cream-deep p-4"
+          >
+            <div class="grid gap-3 md:grid-cols-2">
+              <div>
+                <div class="text-[11px] font-semibold text-ink-soft">
+                  名称
+                </div>
+                <input
+                  v-model="newWorld.name"
+                  class="mt-1 w-full rounded border border-line bg-paper px-2 py-1.5 text-xs text-ink outline-none focus:border-accent"
+                  placeholder="必填"
+                >
+              </div>
+              <div>
+                <div class="text-[11px] font-semibold text-ink-soft">
+                  分类
+                </div>
+                <input
+                  v-model="newWorld.category"
+                  class="mt-1 w-full rounded border border-line bg-paper px-2 py-1.5 text-xs text-ink outline-none focus:border-accent"
+                  placeholder="如：地理、势力、宝物"
+                >
+              </div>
+            </div>
+            <div class="mt-3">
+              <div class="text-[11px] font-semibold text-ink-soft">
+                静态说明
+              </div>
+              <textarea
+                v-model="newWorld.description"
+                class="mt-1 min-h-16 w-full rounded border border-line bg-paper px-2 py-1.5 text-xs text-ink outline-none focus:border-accent"
+              />
+            </div>
+            <div class="mt-3">
+              <div class="text-[11px] font-semibold text-ink-soft">
+                当前状态（影响后续章节）
+              </div>
+              <textarea
+                v-model="newWorld.current_state"
+                class="mt-1 min-h-16 w-full rounded border border-line bg-paper px-2 py-1.5 text-xs text-ink outline-none focus:border-accent"
+              />
+            </div>
+            <div class="mt-3 flex items-center justify-end">
+              <button
+                class="rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
+                :disabled="savingKey !== null"
+                type="button"
+                @click="addWorldSetting"
+              >
+                {{ savingKey === 'create-world' ? '新增中...' : '新增设定' }}
+              </button>
+            </div>
           </div>
           <div
             v-if="!worldSettings.length"
@@ -547,8 +911,16 @@ onUnmounted(() => {
           v-if="activeTab === 'memories'"
           class="rounded-lg border border-line bg-paper p-6"
         >
-          <div class="text-sm font-semibold text-ink">
-            前情记忆（{{ memories.length }}）
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="text-sm font-semibold text-ink">
+              前情记忆（{{ memories.length }}）
+            </div>
+            <div
+              v-if="foreshadows.length"
+              class="text-xs text-muted"
+            >
+              伏笔 {{ foreshadows.length }} 条，其中未回收 {{ openForeshadowCount }} 条
+            </div>
           </div>
           <div
             v-if="!memories.length"
@@ -564,6 +936,15 @@ onUnmounted(() => {
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-center gap-2 text-[11px] text-muted">
                 <span v-if="m.type">{{ memoryTypeLabel(m.type) }}</span>
+                <span
+                  v-if="m.type === 'foreshadow'"
+                  class="rounded border px-1.5 py-0.5"
+                  :class="m.foreshadow_status === 'resolved'
+                    ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700'
+                    : 'border-accent/50 bg-accent-soft text-accent-ink'"
+                >
+                  {{ m.foreshadow_status === 'resolved' ? '已回收' : '未回收' }}
+                </span>
                 <span v-if="m.chapter_index">第 {{ m.chapter_index }} 章</span>
                 <span v-if="m.chapter_status">{{ m.chapter_status }}</span>
                 <span>{{ new Date(m.created_at).toLocaleString() }}</span>
@@ -572,6 +953,15 @@ onUnmounted(() => {
                 {{ m.content }}
               </div>
             </div>
+            <button
+              v-if="m.type === 'foreshadow'"
+              class="shrink-0 rounded-md border border-line bg-paper px-2 py-1 text-[11px] font-semibold text-ink transition hover:bg-line disabled:cursor-not-allowed disabled:opacity-60"
+              :disabled="savingKey !== null"
+              type="button"
+              @click="() => { void toggleForeshadowResolved(m) }"
+            >
+              {{ savingKey === `memory-status-${m.id}` ? '更新中...' : (m.foreshadow_status === 'resolved' ? '重新打开' : '标记已回收') }}
+            </button>
             <button
               class="shrink-0 rounded-md border border-red-500/40 bg-red-500/10 px-2 py-1 text-[11px] font-semibold text-red-700 transition hover:bg-red-500/15 disabled:cursor-not-allowed disabled:opacity-60"
               :disabled="savingKey !== null"

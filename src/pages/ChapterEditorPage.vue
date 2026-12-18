@@ -8,6 +8,7 @@ import {
   getChapter,
   retryChapterDerived,
   RetryChapterDerivedError,
+  reviseChapterStream,
   updateChapter,
   type ChapterDerivedSnapshot,
   type ChapterItem,
@@ -40,6 +41,126 @@ const title = ref('')
 const content = ref('')
 const status = ref('Draft')
 const order = ref<number | null>(null)
+
+// 局部改写/续写：选区从 textarea 的 selectionStart/selectionEnd 读取，
+// 结果先流式展示在预览区，用户确认后再替换正文，不自动保存。
+const contentRef = ref<HTMLTextAreaElement | null>(null)
+const selectionStart = ref(0)
+const selectionEnd = ref(0)
+const selectedText = computed(() => content.value.slice(selectionStart.value, selectionEnd.value))
+const reviseInstruction = ref('')
+const revisePreview = ref('')
+const reviseStatus = ref<string | null>(null)
+const reviseError = ref<string | null>(null)
+const isRevising = ref(false)
+const reviseAbort = ref<AbortController | null>(null)
+let reviseMode: 'replace' | 'continue' = 'replace'
+let reviseRangeStart = 0
+let reviseRangeEnd = 0
+
+const revisePresets = [
+  { label: '润色', instruction: '润色这段文字，保持原意与剧情不变，让表达更流畅生动。' },
+  { label: '扩写', instruction: '扩写这段文字，补充细节、动作与神态描写，保持剧情走向不变。' },
+  { label: '缩写', instruction: '缩写这段文字，保留关键信息，使节奏更紧凑。' },
+]
+
+function onContentSelect() {
+  const el = contentRef.value
+  if (!el) return
+  selectionStart.value = el.selectionStart
+  selectionEnd.value = el.selectionEnd
+}
+
+function startRevise(mode: 'replace' | 'continue', instruction: string) {
+  if (isRevising.value) return
+  if (!item.value && !isNewMode.value) return
+  if (!item.value) {
+    errorMessage.value = '请先保存章节后再使用局部改写'
+    return
+  }
+  const el = contentRef.value
+  if (el) {
+    selectionStart.value = el.selectionStart
+    selectionEnd.value = el.selectionEnd
+  }
+  const start = mode === 'replace' ? selectionStart.value : selectionEnd.value
+  const end = mode === 'replace' ? selectionEnd.value : selectionEnd.value
+  const selection = mode === 'replace' ? content.value.slice(start, end) : ''
+  if (mode === 'replace' && !selection.trim()) {
+    errorMessage.value = '请先在正文中选中要改写的文字'
+    return
+  }
+  if (!instruction.trim()) {
+    errorMessage.value = '请填写修改指令'
+    return
+  }
+  reviseMode = mode
+  reviseRangeStart = start
+  reviseRangeEnd = end
+  errorMessage.value = null
+  reviseError.value = null
+  reviseStatus.value = null
+  revisePreview.value = ''
+  isRevising.value = true
+  const controller = new AbortController()
+  reviseAbort.value = controller
+
+  const contextWindow = 1500
+  void reviseChapterStream(item.value.id, {
+    context_before: content.value.slice(Math.max(0, start - contextWindow), start),
+    selection,
+    context_after: content.value.slice(end, end + contextWindow),
+    instruction,
+  }, controller.signal, (token) => {
+    if (reviseAbort.value !== controller) return
+    revisePreview.value += token
+  }).then((terminal) => {
+    if (reviseAbort.value !== controller) return
+    if (terminal.status === 'success') {
+      if (!revisePreview.value && terminal.text) revisePreview.value = terminal.text
+      reviseStatus.value = '改写完成，确认后可应用到正文'
+    } else if (terminal.status === 'cancelled') {
+      reviseStatus.value = '改写已取消'
+    } else {
+      reviseError.value = terminal.message || '改写失败'
+    }
+  }).catch((err) => {
+    if (reviseAbort.value !== controller) return
+    if (err instanceof DOMException && err.name === 'AbortError') return
+    reviseError.value = err instanceof Error ? err.message : '改写失败'
+  }).finally(() => {
+    if (reviseAbort.value === controller) {
+      reviseAbort.value = null
+      isRevising.value = false
+    }
+  })
+}
+
+function stopRevise() {
+  reviseAbort.value?.abort()
+  reviseAbort.value = null
+  isRevising.value = false
+  reviseStatus.value = '改写已取消'
+}
+
+function applyRevisePreview() {
+  if (!revisePreview.value.trim()) return
+  if (reviseMode === 'replace') {
+    content.value = content.value.slice(0, reviseRangeStart) + revisePreview.value + content.value.slice(reviseRangeEnd)
+  } else {
+    content.value = content.value.slice(0, reviseRangeStart) + revisePreview.value + content.value.slice(reviseRangeStart)
+  }
+  revisePreview.value = ''
+  reviseStatus.value = '已应用到正文，记得点击保存'
+  selectionStart.value = 0
+  selectionEnd.value = 0
+}
+
+function discardRevisePreview() {
+  revisePreview.value = ''
+  reviseStatus.value = null
+  reviseError.value = null
+}
 
 const abort = new AbortController()
 
@@ -181,6 +302,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   abort.abort()
+  reviseAbort.value?.abort()
 })
 </script>
 
@@ -381,14 +503,127 @@ onUnmounted(() => {
           </div>
 
           <div class="mt-4">
-            <div class="text-xs font-semibold text-ink-soft">
-              正文
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="text-xs font-semibold text-ink-soft">
+                正文
+              </div>
+              <div class="text-[11px] text-muted">
+                <span v-if="selectedText.length">已选中 {{ selectedText.length }} 字</span>
+                <span v-else>选中一段文字后可局部改写，或在光标处续写</span>
+              </div>
             </div>
             <textarea
+              ref="contentRef"
               v-model="content"
               class="mt-2 min-h-[520px] w-full resize-y rounded-md border border-line bg-cream-deep px-3 py-2 text-sm text-ink outline-none focus:border-accent"
               placeholder="在这里编辑章节内容"
+              @select="onContentSelect"
+              @keyup="onContentSelect"
+              @mouseup="onContentSelect"
             />
+          </div>
+
+          <div
+            v-if="!isNewMode"
+            class="mt-4 rounded-md border border-line bg-cream-deep p-4"
+          >
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="text-xs font-semibold text-ink">
+                局部改写 / 续写
+              </div>
+              <div class="text-[11px] text-muted">
+                选中文字后点「改写选中」，不选中则从光标处续写
+              </div>
+            </div>
+            <div class="mt-3 flex flex-wrap gap-2">
+              <button
+                v-for="preset in revisePresets"
+                :key="preset.label"
+                class="rounded-md border border-line bg-paper px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-line disabled:cursor-not-allowed disabled:opacity-60"
+                :disabled="isRevising || isSaving || isRetryingDerived"
+                type="button"
+                @click="startRevise('replace', preset.instruction)"
+              >
+                {{ preset.label }}选中
+              </button>
+              <button
+                class="rounded-md border border-accent bg-accent-soft px-3 py-1.5 text-xs font-semibold text-accent-ink transition hover:bg-accent-soft/70 disabled:cursor-not-allowed disabled:opacity-60"
+                :disabled="isRevising || isSaving || isRetryingDerived"
+                type="button"
+                @click="startRevise('continue', reviseInstruction.trim() || '从光标处继续往下写，自然推进当前场景')"
+              >
+                光标处续写
+              </button>
+            </div>
+            <div class="mt-3 flex flex-wrap items-center gap-2">
+              <input
+                v-model="reviseInstruction"
+                class="min-w-0 flex-1 rounded-md border border-line bg-paper px-3 py-2 text-xs text-ink outline-none focus:border-accent"
+                placeholder="可选：自定义指令，如「语气更克制」「加入环境描写」；不填则使用预设"
+                :disabled="isRevising"
+              >
+              <button
+                v-if="isRevising"
+                class="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-500/15"
+                type="button"
+                @click="stopRevise"
+              >
+                停止
+              </button>
+              <button
+                v-else
+                class="rounded-md border border-line bg-paper px-3 py-2 text-xs font-semibold text-ink transition hover:bg-line disabled:cursor-not-allowed disabled:opacity-60"
+                :disabled="isSaving || isRetryingDerived || !selectedText.trim()"
+                type="button"
+                @click="startRevise('replace', reviseInstruction.trim() || '润色这段文字，保持原意与剧情不变。')"
+              >
+                按指令改写选中
+              </button>
+            </div>
+            <div
+              v-if="reviseStatus"
+              class="mt-3 text-xs text-muted"
+            >
+              {{ reviseStatus }}
+            </div>
+            <div
+              v-if="reviseError"
+              class="mt-3 rounded-md border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-700"
+            >
+              {{ reviseError }}
+            </div>
+            <div
+              v-if="revisePreview || isRevising"
+              class="mt-3"
+            >
+              <div class="text-[11px] font-semibold text-ink-soft">
+                {{ reviseMode === 'replace' ? '替换预览' : '续写预览' }}
+              </div>
+              <textarea
+                :value="revisePreview"
+                class="mt-1 min-h-32 w-full resize-y rounded-md border border-accent/50 bg-paper px-3 py-2 text-xs text-ink outline-none"
+                readonly
+                placeholder="改写结果会流式显示在这里…"
+              />
+              <div class="mt-2 flex flex-wrap items-center gap-2">
+                <button
+                  class="rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
+                  :disabled="isRevising || !revisePreview.trim()"
+                  type="button"
+                  @click="applyRevisePreview"
+                >
+                  {{ reviseMode === 'replace' ? '替换到正文' : '插入到光标处' }}
+                </button>
+                <button
+                  class="rounded-md border border-line bg-paper px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-line disabled:cursor-not-allowed disabled:opacity-60"
+                  :disabled="isRevising"
+                  type="button"
+                  @click="discardRevisePreview"
+                >
+                  放弃
+                </button>
+              </div>
+            </div>
           </div>
 
           <div class="mt-5 flex flex-wrap items-center gap-3">
