@@ -121,6 +121,7 @@ describe('reduceGenerationEvent', () => {
     expect(reduceGenerationEvent(event('stage', { stage: 'context_preparation' }), 'running', false)).toEqual({ status: '正在检索角色、世界观与前情资料…' })
     expect(reduceGenerationEvent(event('stage', { stage: 'writer' }), 'running', false)).toEqual({ status: '正在撰写正文…' })
     expect(reduceGenerationEvent(event('stage', { stage: 'reviewer' }), 'running', false)).toEqual({ status: '正文已写完，正在审查…' })
+    expect(reduceGenerationEvent(event('stage', { stage: 'continuation' }), 'running', false)).toEqual({ status: '正文触及长度上限，正在续写剩余部分…' })
     expect(reduceGenerationEvent(event('stage', { stage: 'reviewer' }), 'cancelling', true)).toEqual({})
   })
 

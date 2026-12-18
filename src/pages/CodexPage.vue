@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import TopNav from '@/components/TopNav.vue'
 import {
@@ -27,6 +27,62 @@ const isLoading = ref(false)
 const errorMessage = ref<string | null>(null)
 const statusMessage = ref<string | null>(null)
 const savingKey = ref<string | null>(null)
+const activeTab = ref<'characters' | 'relationships' | 'world' | 'memories'>('characters')
+
+const PAGE_SIZE = 10
+const page = ref(1)
+
+function switchTab(key: typeof activeTab.value) {
+  activeTab.value = key
+  page.value = 1
+}
+
+const activeCount = computed(() => {
+  switch (activeTab.value) {
+    case 'characters': return characters.value.length
+    case 'relationships': return relationships.value.length
+    case 'world': return worldSettings.value.length
+    case 'memories': return memories.value.length
+    default: return 0
+  }
+})
+
+const totalPages = computed(() => Math.max(1, Math.ceil(activeCount.value / PAGE_SIZE)))
+
+const currentPage = computed(() => Math.min(page.value, totalPages.value))
+
+function paginate<T>(items: T[]): T[] {
+  const start = (currentPage.value - 1) * PAGE_SIZE
+  return items.slice(start, start + PAGE_SIZE)
+}
+
+const pagedCharacters = computed(() => paginate(characters.value))
+const pagedRelationships = computed(() => paginate(relationships.value))
+const pagedWorldSettings = computed(() => paginate(worldSettings.value))
+const pagedMemories = computed(() => paginate(memories.value))
+
+function goToPage(next: number) {
+  page.value = Math.min(Math.max(1, next), totalPages.value)
+}
+
+const pageInput = ref<string | number>('')
+
+function submitPageJump() {
+  const value = pageInput.value
+  const raw = typeof value === 'string' ? value.trim() : value
+  if (raw === '' || raw === null || raw === undefined) return
+  const target = Number(raw)
+  if (!Number.isFinite(target)) return
+  goToPage(Math.trunc(target))
+  pageInput.value = ''
+}
+
+const tabs = computed(() => [
+  { key: 'characters' as const, label: '角色卡', count: characters.value.length },
+  { key: 'relationships' as const, label: '角色关系', count: relationships.value.length },
+  { key: 'world' as const, label: '世界观设定', count: worldSettings.value.length },
+  { key: 'memories' as const, label: '前情记忆', count: memories.value.length },
+])
 
 const abort = new AbortController()
 
@@ -248,9 +304,27 @@ onUnmounted(() => {
 
       <div
         v-else
-        class="space-y-6"
+        class="space-y-4"
       >
-        <section class="rounded-lg border border-line bg-paper p-6">
+        <div class="flex flex-wrap gap-2">
+          <button
+            v-for="tab in tabs"
+            :key="tab.key"
+            class="rounded-md border px-3 py-1.5 text-xs font-semibold transition"
+            :class="activeTab === tab.key
+              ? 'border-accent bg-accent text-ink'
+              : 'border-line bg-paper text-ink-soft hover:bg-cream-deep'"
+            type="button"
+            @click="switchTab(tab.key)"
+          >
+            {{ tab.label }}（{{ tab.count }}）
+          </button>
+        </div>
+
+        <section
+          v-if="activeTab === 'characters'"
+          class="rounded-lg border border-line bg-paper p-6"
+        >
           <div class="text-sm font-semibold text-ink">
             角色卡（{{ characters.length }}）
           </div>
@@ -261,7 +335,7 @@ onUnmounted(() => {
             暂无角色。生成章节后会自动提取。
           </div>
           <div
-            v-for="c in characters"
+            v-for="c in pagedCharacters"
             :key="c.id"
             class="mt-4 rounded-md border border-line bg-cream-deep p-4"
           >
@@ -355,7 +429,10 @@ onUnmounted(() => {
           </div>
         </section>
 
-        <section class="rounded-lg border border-line bg-paper p-6">
+        <section
+          v-if="activeTab === 'relationships'"
+          class="rounded-lg border border-line bg-paper p-6"
+        >
           <div class="text-sm font-semibold text-ink">
             角色关系（{{ relationships.length }}）
           </div>
@@ -366,7 +443,7 @@ onUnmounted(() => {
             暂无关系。
           </div>
           <div
-            v-for="r in relationships"
+            v-for="r in pagedRelationships"
             :key="r.id"
             class="mt-3 flex flex-wrap items-start gap-3 rounded-md border border-line bg-cream-deep p-3"
           >
@@ -397,7 +474,10 @@ onUnmounted(() => {
           </div>
         </section>
 
-        <section class="rounded-lg border border-line bg-paper p-6">
+        <section
+          v-if="activeTab === 'world'"
+          class="rounded-lg border border-line bg-paper p-6"
+        >
           <div class="text-sm font-semibold text-ink">
             世界观设定（{{ worldSettings.length }}）
           </div>
@@ -408,7 +488,7 @@ onUnmounted(() => {
             暂无世界观设定。
           </div>
           <div
-            v-for="w in worldSettings"
+            v-for="w in pagedWorldSettings"
             :key="w.id"
             class="mt-4 rounded-md border border-line bg-cream-deep p-4"
           >
@@ -463,7 +543,10 @@ onUnmounted(() => {
           </div>
         </section>
 
-        <section class="rounded-lg border border-line bg-paper p-6">
+        <section
+          v-if="activeTab === 'memories'"
+          class="rounded-lg border border-line bg-paper p-6"
+        >
           <div class="text-sm font-semibold text-ink">
             前情记忆（{{ memories.length }}）
           </div>
@@ -474,7 +557,7 @@ onUnmounted(() => {
             暂无记忆。生成章节后会自动写入。
           </div>
           <div
-            v-for="m in memories"
+            v-for="m in pagedMemories"
             :key="m.id"
             class="mt-3 flex items-start gap-3 rounded-md border border-line bg-cream-deep p-3"
           >
@@ -499,6 +582,51 @@ onUnmounted(() => {
             </button>
           </div>
         </section>
+
+        <div
+          v-if="totalPages > 1"
+          class="flex flex-wrap items-center justify-end gap-2"
+        >
+          <div class="text-xs text-muted">
+            第 {{ currentPage }} / {{ totalPages }} 页 · 共 {{ activeCount }} 条
+          </div>
+          <form
+            class="flex items-center gap-1"
+            @submit.prevent="submitPageJump"
+          >
+            <input
+              v-model="pageInput"
+              class="w-16 rounded-md border border-line bg-paper px-2 py-1.5 text-xs text-ink outline-none focus:border-accent"
+              type="number"
+              min="1"
+              :max="totalPages"
+              placeholder="页码"
+              aria-label="跳转到页码"
+            >
+            <button
+              class="rounded-md border border-line bg-paper px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-cream-deep"
+              type="submit"
+            >
+              跳转
+            </button>
+          </form>
+          <button
+            class="rounded-md border border-line bg-paper px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-cream-deep disabled:cursor-not-allowed disabled:opacity-50"
+            :disabled="currentPage <= 1"
+            type="button"
+            @click="goToPage(currentPage - 1)"
+          >
+            上一页
+          </button>
+          <button
+            class="rounded-md border border-line bg-paper px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-cream-deep disabled:cursor-not-allowed disabled:opacity-50"
+            :disabled="currentPage >= totalPages"
+            type="button"
+            @click="goToPage(currentPage + 1)"
+          >
+            下一页
+          </button>
+        </div>
       </div>
     </div>
   </div>

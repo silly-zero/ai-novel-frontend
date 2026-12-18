@@ -72,6 +72,8 @@ function stageStatusText(stage: string): string {
       return '正在撰写正文…'
     case 'reviewer':
       return '正文已写完，正在审查…'
+    case 'continuation':
+      return '正文触及长度上限，正在续写剩余部分…'
     default:
       return '生成中…'
   }
