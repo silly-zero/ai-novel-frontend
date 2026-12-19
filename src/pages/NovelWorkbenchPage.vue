@@ -6,6 +6,7 @@ import GenerationOutputCard from '@/components/GenerationOutputCard.vue'
 import GenerationForm from '@/components/GenerationForm.vue'
 import OutlinePanel from '@/components/OutlinePanel.vue'
 import ContextPreviewCard from '@/components/ContextPreviewCard.vue'
+import GenerationHistoryCard from '@/components/GenerationHistoryCard.vue'
 import {
   APIResponseError,
   APITimeoutError,
@@ -13,14 +14,11 @@ import {
   getChapter,
   getNovel,
   listChapters,
-  createOutlinePhase,
-  getOutline,
-  patchOutlinePhase,
   previewContext,
   streamGenerateChapter,
   updateNovel,
 } from '@/utils/api'
-import type { ChapterItem, DerivedStatus, GenerateChapterRequest, GenerationContextMeta, GenerationTokenUsage, OutlinePhase, PreviewContextResponse, PreviewContextParams } from '@/utils/api'
+import type { ChapterItem, DerivedStatus, GenerateChapterRequest, GenerationContextMeta, GenerationTokenUsage, PreviewContextResponse, PreviewContextParams } from '@/utils/api'
 import {
   reduceGenerationEvent,
   reduceGenerationTerminal,
@@ -29,10 +27,20 @@ import type { GenerationUIState } from '@/utils/generationState'
 import { resolveGenerationTarget, type GenerationTargetMode } from '@/utils/generationTarget'
 import { confirmAction } from '@/utils/confirm'
 import { derivedPollLabel, nextDerivedPollDelay } from '@/utils/derivedState'
+import { useGenerationHistory } from '@/composables/useGenerationHistory'
+import { useOutlinePhases } from '@/composables/useOutlinePhases'
 
 const route = useRoute()
 const router = useRouter()
 const novelId = computed(() => String(route.params.novelId ?? ''))
+
+const {
+  items: generationHistory,
+  isLoading: generationHistoryLoading,
+  errorMessage: generationHistoryError,
+  load: loadGenerationHistory,
+  dispose: disposeGenerationHistory,
+} = useGenerationHistory(novelId)
 
 const chapterIndex = ref(1)
 // chapterIndexTouched 标记用户是否已手动指定章节序号（或被 query 指定），避免自动默认值覆盖用户输入。
@@ -41,17 +49,6 @@ const outlineStart = ref<number | undefined>(undefined)
 const outlineEnd = ref<number | undefined>(undefined)
 const idea = ref('')
 const outline = ref('')
-const outlinePhases = ref<OutlinePhase[]>([])
-const outlinePhasesLoading = ref(false)
-const outlinePhasesError = ref<string | null>(null)
-const legacyIsCurrent = ref(true)
-const legacyUnparsed = ref(false)
-const phasePersistence = ref<Set<string>>(new Set())
-const phaseSavingId = ref<string | null>(null)
-const phaseSaveMessage = ref<string | null>(null)
-const replanLoading = ref(false)
-const replanError = ref<string | null>(null)
-const replanPreview = ref<OutlinePhase[]>([])
 const editorNotes = ref('')
 const manualContext = ref('')
 const pacingPreset = ref<'normal' | 'slow-burn' | 'cliffhanger'>('slow-burn')
@@ -92,7 +89,44 @@ const isOutlineSaving = ref(false)
 const outlineSaveMessage = ref<string | null>(null)
 const lastSavedIdea = ref('')
 const lastSavedOutline = ref('')
-const outlineDirty = computed(() => idea.value !== lastSavedIdea.value || (legacyIsCurrent.value && outline.value !== lastSavedOutline.value))
+const stylePrompt = ref('')
+const lastSavedStylePrompt = ref('')
+const previewAbort = new AbortController()
+
+const {
+  outlinePhases,
+  outlinePhasesError,
+  legacyIsCurrent,
+  legacyUnparsed,
+  phaseSavingId,
+  phaseSaveMessage,
+  replanLoading,
+  replanError,
+  replanPreview,
+  loadOutlinePhases,
+  savePhase,
+  reorderPhase,
+  deletePhase,
+  replanUnfinished,
+  applyReplanPreview,
+} = useOutlinePhases({
+  novelId,
+  outline,
+  lastSavedOutline,
+  isGenerationActive,
+  buildReplanParams: () => ({
+    ...buildChapterParams(),
+    chapter_index: Math.max(1, Number(chapterIndex.value || 1)),
+  }),
+  onPreviewStatus: (status) => { previewStatus.value = status },
+  signal: previewAbort.signal,
+})
+
+const outlineDirty = computed(
+  () => idea.value !== lastSavedIdea.value
+    || stylePrompt.value !== lastSavedStylePrompt.value
+    || (legacyIsCurrent.value && outline.value !== lastSavedOutline.value),
+)
 
 const saveTargetMode = ref<GenerationTargetMode>('byIndex')
 const saveChapters = ref<ChapterItem[]>([])
@@ -107,7 +141,6 @@ const derivedStatus = ref<DerivedStatus | undefined>(undefined)
 let derivedPollTimer: ReturnType<typeof setTimeout> | null = null
 let derivedPollToken = 0
 
-const previewAbort = new AbortController()
 const previewRequestController = ref<AbortController | null>(null)
 const previewSaveController = ref<AbortController | null>(null)
 let previewRequestId = 0
@@ -118,103 +151,6 @@ const generationNovelId = ref<string | null>(null)
 const cancelRequested = ref(false)
 const cancelInFlight = ref(false)
 
-async function loadOutlinePhases() {
-  outlinePhasesLoading.value = true
-  outlinePhasesError.value = null
-  try {
-    const response = await getOutline(novelId.value)
-    outlinePhases.value = response.phases
-    legacyIsCurrent.value = response.legacy_is_current
-    legacyUnparsed.value = response.legacy_unparsed
-    phasePersistence.value = new Set(response.phases.map(item => item.id))
-    if (!outline.value.trim() && response.legacy) outline.value = response.legacy
-  } catch (err) {
-    outlinePhasesError.value = err instanceof Error ? err.message : '阶段大纲加载失败'
-  } finally {
-    outlinePhasesLoading.value = false
-  }
-}
-
-async function savePhase(phase: OutlinePhase) {
-  if (phaseSavingId.value || phase.status === 'frozen') return
-  phaseSavingId.value = phase.id
-  phaseSaveMessage.value = null
-  try {
-    const isNew = phase.id.startsWith('replan-phase-') && !phasePersistence.value.has(phase.id)
-    const response = isNew
-      ? await createOutlinePhase(novelId.value, {
-        phase_key: phase.id,
-        ordinal: phase.ordinal,
-        title: phase.title,
-        goal: phase.goal,
-        events: phase.events,
-        causal_hook: phase.causal_hook,
-        end_state: phase.end_state,
-        chapter_start: phase.chapter_start,
-        chapter_end: phase.chapter_end,
-      })
-      : await patchOutlinePhase(novelId.value, phase.id, {
-        base_version: phase.version,
-        title: phase.title,
-        goal: phase.goal,
-        events: phase.events,
-        causal_hook: phase.causal_hook,
-        end_state: phase.end_state,
-        chapter_start: phase.chapter_start,
-        chapter_end: phase.chapter_end,
-      })
-    const index = outlinePhases.value.findIndex(item => item.id === phase.id)
-    if (index >= 0) {
-      outlinePhases.value[index] = response.item
-      phasePersistence.value.add(response.item.id)
-    }
-    // 后端已在同一事务里把阶段渲染回 novel.outline；同步本地副本，避免旧文本继续随生成请求发出。
-    outline.value = response.outline
-    lastSavedOutline.value = response.outline
-    phaseSaveMessage.value = `阶段 ${phase.ordinal} 已保存`
-  } catch (err) {
-    phaseSaveMessage.value = err instanceof Error ? err.message : '阶段保存失败'
-  } finally {
-    phaseSavingId.value = null
-  }
-}
-
-async function replanUnfinished() {
-  if (replanLoading.value || isGenerationActive.value || !outline.value.trim()) return
-  replanLoading.value = true
-  replanError.value = null
-  replanPreview.value = []
-  try {
-    const params = buildChapterParams()
-    const response = await previewContext({
-      ...params,
-      outline_mode: 'replan_unfinished',
-      existing_outline: outline.value.trim(),
-      chapter_index: Math.max(1, Number(chapterIndex.value || 1)),
-    }, previewAbort.signal)
-    replanPreview.value = response.generated_phases ?? []
-    previewStatus.value = '已生成后续阶段候选；未修改或保存现有阶段'
-  } catch (err) {
-    replanError.value = err instanceof Error ? err.message : '重规划失败'
-  } finally {
-    replanLoading.value = false
-  }
-}
-function applyReplanPreview() {
-  if (!replanPreview.value.length) return
-  const maxOrdinal = outlinePhases.value.reduce((max, phase) => Math.max(max, phase.ordinal), 0)
-  const existingIds = new Set(outlinePhases.value.map(phase => phase.id))
-  const additions = replanPreview.value.map((phase, index) => ({
-    ...phase,
-    id: existingIds.has(phase.id) ? `replan-phase-${maxOrdinal + index + 1}` : phase.id,
-    ordinal: maxOrdinal + index + 1,
-    status: 'planned' as const,
-    version: 1,
-  }))
-  outlinePhases.value = [...outlinePhases.value, ...additions]
-  replanPreview.value = []
-  phaseSaveMessage.value = '候选阶段已加入编辑列表，请逐个保存'
-}
 function buildChapterParams(): PreviewContextParams {
   const pacingHint =
     pacingPreset.value === 'slow-burn'
@@ -451,8 +387,10 @@ async function loadNovel() {
     const res = await getNovel(novelId.value, previewAbort.signal)
     idea.value = res.item.idea ?? ''
     outline.value = res.item.outline ?? ''
+    stylePrompt.value = res.item.style_prompt ?? ''
     lastSavedIdea.value = idea.value
     lastSavedOutline.value = outline.value
+    lastSavedStylePrompt.value = stylePrompt.value
     await loadOutlinePhases()
     // 新小说还没有 Idea 或大纲时，默认停在「大纲」标签页，引导先填想法/生成大纲再写章节。
     if (!idea.value.trim() && !outline.value.trim()) {
@@ -474,11 +412,13 @@ async function saveOutline(signal: AbortSignal = previewAbort.signal): Promise<b
       novelId.value,
       {
         idea: idea.value,
+        style_prompt: stylePrompt.value,
         ...(legacyIsCurrent.value ? { outline: outline.value } : {}),
       },
       signal,
     )
     lastSavedIdea.value = res.item.idea ?? ''
+    lastSavedStylePrompt.value = res.item.style_prompt ?? ''
     if (legacyIsCurrent.value) lastSavedOutline.value = res.item.outline ?? ''
     outlineSaveMessage.value = `已保存：${new Date(res.item.updated_at).toLocaleString()}`
     return true
@@ -700,6 +640,7 @@ async function onGenerate() {
         : null
     stopDerivedPoll()
     derivedStatus.value = undefined
+    void loadGenerationHistory()
     if (terminalUpdate.persistedChapterId) {
       await loadSaveChapters()
       selectedChapterId.value = terminalUpdate.persistedChapterId
@@ -716,6 +657,7 @@ async function onGenerate() {
     generationState.value = 'error'
     generateStatus.value = '生成连接异常'
     generateError.value = err instanceof Error ? err.message : '生成失败'
+    void loadGenerationHistory()
   } finally {
     if (generateAbort.value === controller) {
       generateAbort.value = null
@@ -729,6 +671,7 @@ async function onGenerate() {
 
 onUnmounted(() => {
   stopDerivedPoll()
+  disposeGenerationHistory()
   previewAbort.abort()
   previewRequestController.value?.abort()
   previewSaveController.value?.abort()
@@ -744,6 +687,7 @@ onMounted(() => {
   }
   void loadNovel()
   void loadSaveChapters()
+  void loadGenerationHistory()
 })
 </script>
 
@@ -805,6 +749,7 @@ onMounted(() => {
       <OutlinePanel
         v-show="activeTab === 'outline'"
         v-model:idea="idea"
+        v-model:style-prompt="stylePrompt"
         v-model:outline="outline"
         v-model:outline-start="outlineStart"
         v-model:outline-end="outlineEnd"
@@ -828,6 +773,8 @@ onMounted(() => {
         @replan-unfinished="() => { void replanUnfinished() }"
         @apply-replan-preview="applyReplanPreview"
         @save-phase="(phase) => { void savePhase(phase) }"
+        @delete-phase="(phase) => { void deletePhase(phase) }"
+        @reorder-phase="(phase, direction) => { void reorderPhase(phase, direction) }"
         @extend-outline="() => { void onExtendOutline() }"
       />
 
@@ -885,6 +832,11 @@ onMounted(() => {
             :outline-save-message="outlineSaveMessage"
             :read-only="liveContext"
             @save-outline="savePreviewOutline"
+          />
+          <GenerationHistoryCard
+            :items="generationHistory"
+            :loading="generationHistoryLoading"
+            :error="generationHistoryError"
           />
         </div>
       </div>

@@ -1,9 +1,42 @@
 <script setup lang="ts">
+import { computed, ref } from 'vue'
 import NovelListItem from '@/components/NovelListItem.vue'
 import TopNav from '@/components/TopNav.vue'
 import { useNovels } from '@/composables/useNovels'
 
 const { items, isLoading, errorMessage, deletingId, refresh, remove } = useNovels()
+
+const searchQuery = ref('')
+type SortKey = 'updated_desc' | 'created_desc' | 'title_asc'
+const sortKey = ref<SortKey>('updated_desc')
+const sortOptions: { value: SortKey; label: string }[] = [
+  { value: 'updated_desc', label: '最近更新' },
+  { value: 'created_desc', label: '最新创建' },
+  { value: 'title_asc', label: '按标题' },
+]
+
+// 列表搜索与排序在前端完成：单人本地小说数量有限，无需额外的后端接口。
+const visibleItems = computed(() => {
+  const keyword = searchQuery.value.trim().toLowerCase()
+  const filtered = keyword
+    ? items.value.filter((item) => {
+        const haystack = [item.title, item.description ?? '', ...(item.tags ?? [])].join(' ').toLowerCase()
+        return haystack.includes(keyword)
+      })
+    : items.value
+  const sorted = [...filtered]
+  sorted.sort((left, right) => {
+    switch (sortKey.value) {
+      case 'created_desc':
+        return new Date(right.created_at).getTime() - new Date(left.created_at).getTime()
+      case 'title_asc':
+        return left.title.localeCompare(right.title, 'zh-Hans-CN')
+      default:
+        return new Date(right.updated_at).getTime() - new Date(left.updated_at).getTime()
+    }
+  })
+  return sorted
+})
 </script>
 
 <template>
@@ -35,6 +68,38 @@ const { items, isLoading, errorMessage, deletingId, refresh, remove } = useNovel
           <div class="text-xs text-muted">
             共 {{ items.length }} 本
           </div>
+        </div>
+      </div>
+
+      <div
+        v-if="items.length > 0"
+        class="mb-4 flex flex-wrap items-center gap-2"
+      >
+        <input
+          v-model="searchQuery"
+          class="min-w-48 flex-1 rounded-md border border-line bg-paper px-3 py-2 text-xs text-ink outline-none focus:border-accent"
+          type="search"
+          placeholder="搜索标题、简介或标签"
+          aria-label="搜索小说"
+        >
+        <select
+          v-model="sortKey"
+          class="rounded-md border border-line bg-paper px-3 py-2 text-xs text-ink outline-none focus:border-accent"
+          aria-label="排序方式"
+        >
+          <option
+            v-for="option in sortOptions"
+            :key="option.value"
+            :value="option.value"
+          >
+            {{ option.label }}
+          </option>
+        </select>
+        <div
+          v-if="searchQuery.trim()"
+          class="text-xs text-muted"
+        >
+          匹配 {{ visibleItems.length }} 本
         </div>
       </div>
 
@@ -85,11 +150,23 @@ const { items, isLoading, errorMessage, deletingId, refresh, remove } = useNovel
       </div>
 
       <div
+        v-else-if="visibleItems.length === 0"
+        class="rounded-lg border border-line bg-paper p-6"
+      >
+        <div class="text-sm font-semibold text-ink">
+          没有匹配的小说
+        </div>
+        <div class="mt-1 text-xs text-muted">
+          换个关键词试试。
+        </div>
+      </div>
+
+      <div
         v-else
         class="space-y-3"
       >
         <NovelListItem
-          v-for="n in items"
+          v-for="n in visibleItems"
           :key="n.id"
           :item="n"
           :deleting="deletingId === n.id"

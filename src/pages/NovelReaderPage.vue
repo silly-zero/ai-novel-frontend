@@ -11,13 +11,78 @@ const router = useRouter()
 
 const novelId = computed(() => String(route.params.novelId ?? ''))
 
-const item = ref<NovelSummary | null>(null)
+const item = ref<NovelSummary & { total_prompt_tokens?: number; total_completion_tokens?: number } | null>(null)
 const chapters = ref<ChapterItem[]>([])
 const isLoading = ref(false)
 const errorMessage = ref<string | null>(null)
 
 const viewMode = ref<'chapter' | 'full'>('chapter')
 const activeChapterId = ref<string | null>(null)
+
+// 阅读偏好（字号/行距）与每本小说的上次阅读章节保存在 localStorage，刷新后保留。
+type ReaderFontSize = 'sm' | 'md' | 'lg'
+const READER_PREF_KEY = 'novel-reader-prefs'
+const lastChapterStorageKey = computed(() => `novel-reader-last-chapter-${novelId.value}`)
+
+function loadReaderPrefs(): { fontSize: ReaderFontSize; lineHeight: 'normal' | 'relaxed' } {
+  try {
+    const raw = localStorage.getItem(READER_PREF_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw) as { fontSize?: unknown; lineHeight?: unknown }
+      const fontSize = parsed.fontSize === 'sm' || parsed.fontSize === 'md' || parsed.fontSize === 'lg' ? parsed.fontSize : 'md'
+      const lineHeight = parsed.lineHeight === 'normal' || parsed.lineHeight === 'relaxed' ? parsed.lineHeight : 'relaxed'
+      return { fontSize, lineHeight }
+    }
+  } catch {
+    // 隐私模式等场景下 localStorage 不可用，使用默认偏好。
+  }
+  return { fontSize: 'md', lineHeight: 'relaxed' }
+}
+
+const readerPrefs = ref(loadReaderPrefs())
+const fontSizeClass = computed(() => {
+  switch (readerPrefs.value.fontSize) {
+    case 'sm': return 'text-xs'
+    case 'lg': return 'text-base'
+    default: return 'text-sm'
+  }
+})
+const lineHeightClass = computed(() => (readerPrefs.value.lineHeight === 'relaxed' ? 'leading-8' : 'leading-6'))
+
+function setFontSize(value: ReaderFontSize) {
+  readerPrefs.value = { ...readerPrefs.value, fontSize: value }
+  try {
+    localStorage.setItem(READER_PREF_KEY, JSON.stringify(readerPrefs.value))
+  } catch {
+    // 忽略存储失败，仅本次会话生效。
+  }
+}
+
+function setLineHeight(value: 'normal' | 'relaxed') {
+  readerPrefs.value = { ...readerPrefs.value, lineHeight: value }
+  try {
+    localStorage.setItem(READER_PREF_KEY, JSON.stringify(readerPrefs.value))
+  } catch {
+    // 忽略存储失败，仅本次会话生效。
+  }
+}
+
+function rememberLastChapter(chapterId: string | null) {
+  if (!chapterId) return
+  try {
+    localStorage.setItem(lastChapterStorageKey.value, chapterId)
+  } catch {
+    // 忽略存储失败。
+  }
+}
+
+function loadLastChapter(): string | null {
+  try {
+    return localStorage.getItem(lastChapterStorageKey.value)
+  } catch {
+    return null
+  }
+}
 
 // 章节列表接口不再返回正文：按需加载并缓存每章正文（章节 id -> 正文）。
 const chapterContents = ref<Record<string, string>>({})
@@ -59,10 +124,25 @@ async function loadChapterContent(chapterId: string): Promise<boolean> {
   }
 }
 
-// 单章模式：切换选中章节时按需加载正文。
+// 单章模式：切换选中章节时按需加载正文，并记住上次阅读位置。
 watch(activeChapterId, (id) => {
+  if (id) rememberLastChapter(id)
   if (id && viewMode.value === 'chapter') void loadChapterContent(id)
 })
+
+// 上一章 / 下一章导航：按章节列表顺序查找相邻章节。
+const activeChapterIndex = computed(() => chapters.value.findIndex(c => c.id === activeChapterId.value))
+const prevChapter = computed(() => (activeChapterIndex.value > 0 ? chapters.value[activeChapterIndex.value - 1] : null))
+const nextChapter = computed(() => (
+  activeChapterIndex.value >= 0 && activeChapterIndex.value < chapters.value.length - 1
+    ? chapters.value[activeChapterIndex.value + 1]
+    : null
+))
+
+function goToChapter(chapter: ChapterItem | null) {
+  if (!chapter) return
+  activeChapterId.value = chapter.id
+}
 
 // 全书模式：进入时按顺序加载所有尚未缓存的章节正文。
 async function loadAllContents() {
@@ -92,7 +172,10 @@ async function refresh() {
     }
     chapterContents.value = next
     if (res.chapters.length && !activeChapterId.value) {
-      activeChapterId.value = res.chapters[0]?.id ?? null
+      // 优先恢复上次阅读的章节；该章节已不存在时回落到第一章。
+      const remembered = loadLastChapter()
+      const restored = remembered && res.chapters.some(c => c.id === remembered) ? remembered : null
+      activeChapterId.value = restored ?? res.chapters[0]?.id ?? null
     }
     if (viewMode.value === 'full') {
       await loadAllContents()
@@ -237,6 +320,14 @@ onUnmounted(() => {
                 <span class="rounded bg-cream-deep px-2 py-0.5">更新: {{ new Date(item.updated_at).toLocaleString() }}</span>
               </div>
               <div
+                v-if="item.total_tokens"
+                class="mt-2 flex flex-wrap gap-2 text-[11px] text-muted"
+              >
+                <span class="rounded bg-cream-deep px-2 py-0.5">累计输入 {{ (item.total_prompt_tokens ?? 0).toLocaleString() }} tokens</span>
+                <span class="rounded bg-cream-deep px-2 py-0.5">累计输出 {{ (item.total_completion_tokens ?? 0).toLocaleString() }} tokens</span>
+                <span class="rounded bg-cream-deep px-2 py-0.5">合计 {{ item.total_tokens.toLocaleString() }} tokens</span>
+              </div>
+              <div
                 v-if="item.tags?.length"
                 class="mt-3 flex flex-wrap gap-2"
               >
@@ -303,6 +394,13 @@ onUnmounted(() => {
                 download
               >
                 导出 Markdown
+              </a>
+              <a
+                class="rounded-md border border-line bg-cream-deep px-3 py-2 text-xs font-semibold text-ink transition hover:bg-line"
+                :href="novelExportUrl(item.id, 'epub')"
+                download
+              >
+                导出 EPUB
               </a>
 
               <button
@@ -471,7 +569,10 @@ onUnmounted(() => {
                     更新: {{ new Date(c.updated_at).toLocaleString() }}
                   </div>
                   <div class="rounded-md border border-line bg-cream-deep p-4">
-                    <pre class="whitespace-pre-wrap break-words text-sm leading-6 text-ink">{{ chapterContents[c.id] ?? '' }}</pre>
+                    <pre
+                      class="whitespace-pre-wrap break-words text-ink"
+                      :class="[fontSizeClass, lineHeightClass]"
+                    >{{ chapterContents[c.id] ?? '' }}</pre>
                   </div>
                 </div>
               </div>
@@ -506,12 +607,46 @@ onUnmounted(() => {
                       序号: {{ activeChapter.order }} · {{ activeChapter.word_count }} 字 · {{ activeChapter.status }}
                     </div>
                   </div>
-                  <router-link
-                    class="rounded-md bg-accent px-3 py-2 text-xs font-semibold text-ink transition hover:bg-accent-hover"
-                    :to="{ name: 'chapter-edit', params: { chapterId: activeChapter.id } }"
-                  >
-                    编辑本章
-                  </router-link>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <div class="flex items-center gap-1 rounded-md border border-line bg-cream-deep px-1.5 py-1 text-[11px]">
+                      <span class="text-muted">字号</span>
+                      <button
+                        v-for="size in (['sm', 'md', 'lg'] as const)"
+                        :key="size"
+                        class="rounded px-1.5 py-0.5 font-semibold transition"
+                        :class="readerPrefs.fontSize === size ? 'bg-accent text-ink' : 'text-ink-soft hover:bg-line'"
+                        type="button"
+                        @click="setFontSize(size)"
+                      >
+                        {{ size === 'sm' ? '小' : size === 'md' ? '中' : '大' }}
+                      </button>
+                    </div>
+                    <div class="flex items-center gap-1 rounded-md border border-line bg-cream-deep px-1.5 py-1 text-[11px]">
+                      <span class="text-muted">行距</span>
+                      <button
+                        class="rounded px-1.5 py-0.5 font-semibold transition"
+                        :class="readerPrefs.lineHeight === 'normal' ? 'bg-accent text-ink' : 'text-ink-soft hover:bg-line'"
+                        type="button"
+                        @click="setLineHeight('normal')"
+                      >
+                        紧
+                      </button>
+                      <button
+                        class="rounded px-1.5 py-0.5 font-semibold transition"
+                        :class="readerPrefs.lineHeight === 'relaxed' ? 'bg-accent text-ink' : 'text-ink-soft hover:bg-line'"
+                        type="button"
+                        @click="setLineHeight('relaxed')"
+                      >
+                        松
+                      </button>
+                    </div>
+                    <router-link
+                      class="rounded-md bg-accent px-3 py-2 text-xs font-semibold text-ink transition hover:bg-accent-hover"
+                      :to="{ name: 'chapter-edit', params: { chapterId: activeChapter.id } }"
+                    >
+                      编辑本章
+                    </router-link>
+                  </div>
                 </div>
                 <div
                   v-if="contentError"
@@ -522,7 +657,8 @@ onUnmounted(() => {
                 <div class="rounded-md border border-line bg-cream-deep p-4">
                   <pre
                     v-if="chapterContents[activeChapter.id] !== undefined"
-                    class="whitespace-pre-wrap break-words text-sm leading-6 text-ink"
+                    class="whitespace-pre-wrap break-words text-ink"
+                    :class="[fontSizeClass, lineHeightClass]"
                   >{{ activeContent }}</pre>
                   <div
                     v-else
@@ -530,6 +666,27 @@ onUnmounted(() => {
                   >
                     {{ contentLoading ? '正文加载中...' : '暂无正文' }}
                   </div>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <button
+                    class="rounded-md border border-line bg-cream-deep px-3 py-2 text-xs font-semibold text-ink transition hover:bg-line disabled:cursor-not-allowed disabled:opacity-50"
+                    :disabled="!prevChapter"
+                    type="button"
+                    @click="goToChapter(prevChapter)"
+                  >
+                    ← 上一章
+                  </button>
+                  <span class="text-[11px] text-muted">
+                    {{ activeChapterIndex + 1 }} / {{ chapters.length }}
+                  </span>
+                  <button
+                    class="rounded-md border border-line bg-cream-deep px-3 py-2 text-xs font-semibold text-ink transition hover:bg-line disabled:cursor-not-allowed disabled:opacity-50"
+                    :disabled="!nextChapter"
+                    type="button"
+                    @click="goToChapter(nextChapter)"
+                  >
+                    下一章 →
+                  </button>
                 </div>
               </div>
             </div>

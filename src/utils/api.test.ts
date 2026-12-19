@@ -9,6 +9,8 @@ import {
   previewContext,
   retryChapterDerived,
   reviseChapterStream,
+  deleteOutlinePhase,
+  reorderOutlinePhase,
   streamGenerateChapter,
 } from './api'
 
@@ -205,6 +207,39 @@ describe('previewContext', () => {
     await previewContext({ novel_id: '7', chapter_index: undefined, idea: undefined }, new AbortController().signal)
     const [, init] = fetchMock.mock.calls[0]
     expect(JSON.parse(init.body)).toEqual({ novel_id: 7 })
+  })
+})
+
+describe('deleteOutlinePhase', () => {
+  it('sends DELETE and returns the re-rendered outline', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ outline: '阶段1｜开局' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    const res = await deleteOutlinePhase('novel/1', 'phase/2')
+    expect(res.outline).toBe('阶段1｜开局')
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/novels/novel%2F1/outline/phases/phase%2F2',
+      expect.objectContaining({ method: 'DELETE' }),
+    )
+  })
+})
+
+describe('reorderOutlinePhase', () => {
+  it('posts the direction and returns the reordered phases and outline', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      phases: [{ id: 'p2', ordinal: 1 }],
+      outline: '阶段1｜发展',
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    vi.stubGlobal('fetch', fetchMock)
+    const res = await reorderOutlinePhase('novel/1', 'phase/2', 'up')
+    expect(res.phases).toHaveLength(1)
+    expect(res.outline).toBe('阶段1｜发展')
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/novels/novel%2F1/outline/phases/phase%2F2/reorder',
+      expect.objectContaining({ method: 'POST', body: '{"direction":"up"}' }),
+    )
   })
 })
 

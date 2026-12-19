@@ -4,6 +4,8 @@ export type NovelSummary = {
   description?: string
   status: string
   tags?: string[]
+  // 累计 token 用量（列表接口返回）。
+  total_tokens?: number
   created_at: string
   updated_at: string
 }
@@ -11,6 +13,10 @@ export type NovelSummary = {
 export type NovelDetail = NovelSummary & {
   idea?: string
   outline?: string
+  // style_prompt 是小说级文风/人称设定，生成时自动拼进作者指令。
+  style_prompt?: string
+  total_prompt_tokens?: number
+  total_completion_tokens?: number
 }
 
 export type DerivedStatus = 'Pending' | 'Ready' | 'Failed'
@@ -43,6 +49,23 @@ export type ChapterItem = {
 export type ChapterDetailItem = ChapterItem & {
   content: string
   derived_tasks: DerivedTaskItem[]
+}
+
+export type GenerationHistoryItem = {
+  id: string
+  generation_id: string
+  kind: 'chapter' | 'event' | 'revision' | string
+  status: 'success' | 'error' | 'cancelled' | string
+  message?: string
+  error_code?: string
+  prompt_tokens: number
+  completion_tokens: number
+  total_tokens: number
+  created_at: string
+}
+
+export type ListGenerationHistoryResponse = {
+  items: GenerationHistoryItem[]
 }
 
 export type ChapterDerivedSnapshot = {
@@ -216,6 +239,7 @@ export type UpdateChapterResponse = {
 export type UpdateNovelRequest = {
   idea?: string
   outline?: string
+  style_prompt?: string
 }
 
 export type UpdateNovelResponse = {
@@ -508,6 +532,24 @@ async function apiDelete(path: string, body: unknown = {}, signal?: AbortSignal)
   }
 }
 
+async function apiDeleteJson<T>(path: string, body: unknown = {}, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(withBaseUrl(path), {
+    method: 'DELETE',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+    signal,
+  })
+  if (!res.ok) {
+    const text = await res.text().catch(() => '')
+    const message = text ? `${res.status} ${res.statusText}: ${text}` : `${res.status} ${res.statusText}`
+    throw new APIResponseError(message, res.status)
+  }
+  return (await res.json()) as T
+}
+
 export function listNovels(signal?: AbortSignal) {
   return apiGet<ListNovelsResponse>('/api/v1/novels', signal)
 }
@@ -560,6 +602,32 @@ export function patchOutlinePhase(novelId: string, phaseId: string, payload: Pat
     'PATCH',
     `/api/v1/novels/${encodeURIComponent(novelId)}/outline/phases/${encodeURIComponent(phaseId)}`,
     payload,
+    signal,
+  )
+}
+
+export type DeleteOutlinePhaseResponse = {
+  outline: string
+}
+
+export type ReorderOutlinePhaseResponse = {
+  phases: OutlinePhase[]
+  outline: string
+}
+
+export function reorderOutlinePhase(novelId: string, phaseId: string, direction: 'up' | 'down', signal?: AbortSignal) {
+  return apiJson<ReorderOutlinePhaseResponse>(
+    'POST',
+    `/api/v1/novels/${encodeURIComponent(novelId)}/outline/phases/${encodeURIComponent(phaseId)}/reorder`,
+    { direction },
+    signal,
+  )
+}
+
+export function deleteOutlinePhase(novelId: string, phaseId: string, signal?: AbortSignal) {
+  return apiDeleteJson<DeleteOutlinePhaseResponse>(
+    `/api/v1/novels/${encodeURIComponent(novelId)}/outline/phases/${encodeURIComponent(phaseId)}`,
+    {},
     signal,
   )
 }
@@ -691,6 +759,13 @@ export function listChapters(
   return apiGet<ListChaptersResponse>(path, signal)
 }
 
+export function listGenerationHistory(novelId: string, limit = 10, signal?: AbortSignal) {
+  return apiGet<ListGenerationHistoryResponse>(
+    withQuery(`/api/v1/novels/${encodeURIComponent(novelId)}/generation-history`, { limit }),
+    signal,
+  )
+}
+
 export function getChapter(id: string, signal?: AbortSignal) {
   return apiGet<GetChapterResponse>(`/api/v1/chapters/${encodeURIComponent(id)}`, signal)
 }
@@ -803,8 +878,8 @@ export async function reviseChapterStream(
   }
 }
 
-// novelExportUrl 返回导出下载地址（TXT 或 Markdown）。
-export function novelExportUrl(novelId: string, format: 'txt' | 'md' = 'txt') {
+// novelExportUrl 返回导出下载地址（TXT、Markdown 或 EPUB）。
+export function novelExportUrl(novelId: string, format: 'txt' | 'md' | 'epub' = 'txt') {
   return withBaseUrl(withQuery(`/api/v1/novels/${encodeURIComponent(novelId)}/export`, { format }))
 }
 

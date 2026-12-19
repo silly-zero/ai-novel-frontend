@@ -18,6 +18,7 @@ defineProps<{
   legacyUnparsed: boolean
   previewLoading: boolean
   idea: string
+  stylePrompt: string
   outline: string
   outlineStart: number | undefined
   outlineEnd: number | undefined
@@ -29,8 +30,11 @@ const emit = defineEmits<{
   replanUnfinished: []
   applyReplanPreview: []
   savePhase: [phase: OutlinePhase]
+  deletePhase: [phase: OutlinePhase]
+  reorderPhase: [phase: OutlinePhase, direction: 'up' | 'down']
   extendOutline: []
   'update:idea': [value: string]
+  'update:stylePrompt': [value: string]
   'update:outline': [value: string]
   'update:outlineStart': [value: number | undefined]
   'update:outlineEnd': [value: number | undefined]
@@ -38,6 +42,10 @@ const emit = defineEmits<{
 
 function onIdeaInput(event: Event) {
   emit('update:idea', (event.target as HTMLTextAreaElement).value)
+}
+
+function onStylePromptInput(event: Event) {
+  emit('update:stylePrompt', (event.target as HTMLTextAreaElement).value)
 }
 
 function onOutlineInput(event: Event) {
@@ -191,12 +199,38 @@ function onEndInput(event: Event) {
               {{ phase.status }} · v{{ phase.version }}
             </span>
             <button
+              class="rounded border border-line px-1.5 py-1 text-[10px] font-semibold text-ink-soft disabled:cursor-not-allowed disabled:opacity-50"
+              :disabled="phaseSavingId !== null || isGenerationActive || phase.status === 'frozen' || outlinePhases.indexOf(phase) === 0"
+              type="button"
+              title="上移阶段"
+              @click="emit('reorderPhase', phase, 'up')"
+            >
+              ↑
+            </button>
+            <button
+              class="rounded border border-line px-1.5 py-1 text-[10px] font-semibold text-ink-soft disabled:cursor-not-allowed disabled:opacity-50"
+              :disabled="phaseSavingId !== null || isGenerationActive || phase.status === 'frozen' || outlinePhases.indexOf(phase) === outlinePhases.length - 1"
+              type="button"
+              title="下移阶段"
+              @click="emit('reorderPhase', phase, 'down')"
+            >
+              ↓
+            </button>
+            <button
               class="rounded border border-accent px-2 py-1 text-[10px] font-semibold text-accent-ink disabled:cursor-not-allowed disabled:opacity-50"
               :disabled="phaseSavingId !== null || phase.status === 'frozen'"
               type="button"
               @click="emit('savePhase', phase)"
             >
               {{ phaseSavingId === phase.id ? '保存中...' : '保存阶段' }}
+            </button>
+            <button
+              class="rounded border border-red-500/40 px-2 py-1 text-[10px] font-semibold text-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+              :disabled="phaseSavingId !== null || phase.status === 'frozen' || isGenerationActive"
+              type="button"
+              @click="emit('deletePhase', phase)"
+            >
+              删除
             </button>
           </div>
         </div>
@@ -251,6 +285,17 @@ function onEndInput(event: Event) {
           placeholder="一句话或一段话描述故事核心设定"
           @input="onIdeaInput"
         />
+        <div class="mt-3">
+          <div class="text-xs font-semibold text-ink-soft">
+            全书文风设定（可选，自动附加到每次生成的作者指令）
+          </div>
+          <textarea
+            :value="stylePrompt"
+            class="mt-2 min-h-16 w-full resize-y rounded-md border border-line bg-cream-deep px-3 py-2 text-sm text-ink outline-none focus:border-accent"
+            placeholder="例如：第三人称，冷峻克制，少心理描写，对话简洁"
+            @input="onStylePromptInput"
+          />
+        </div>
         <div class="mt-3 flex items-center gap-2">
           <span class="text-xs text-muted">参考章节范围（可选）：</span>
           <div class="flex items-center gap-1 text-xs">

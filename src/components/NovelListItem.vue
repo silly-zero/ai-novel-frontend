@@ -39,6 +39,10 @@ async function requestRemove() {
       <div class="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-muted">
         <span class="rounded bg-cream-deep px-2 py-0.5">ID: {{ item.id }}</span>
         <span class="rounded bg-cream-deep px-2 py-0.5">{{ item.status }}</span>
+        <span
+          v-if="item.total_tokens"
+          class="rounded bg-cream-deep px-2 py-0.5"
+        >累计 {{ item.total_tokens.toLocaleString() }} tokens</span>
         <span class="rounded bg-cream-deep px-2 py-0.5">更新: {{ new Date(item.updated_at).toLocaleString() }}</span>
       </div>
       <div
