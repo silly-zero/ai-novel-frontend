@@ -153,6 +153,7 @@ describe('reduceGenerationTerminal', () => {
       persistedChapterId: '11',
       persistedChapterIds: ['11'],
       usage: null,
+      reviewWarning: null,
     })
   })
 
@@ -171,6 +172,7 @@ describe('reduceGenerationTerminal', () => {
       persistedChapterId: '11',
       persistedChapterIds: ['11'],
       usage: null,
+      reviewWarning: null,
     })
   })
 
@@ -215,6 +217,7 @@ describe('reduceGenerationTerminal', () => {
       persistedChapterId: null,
       persistedChapterIds: [],
       usage: null,
+      reviewWarning: null,
     })
     expect(reduceGenerationTerminal({
       generation_id: 'generation-1',
@@ -227,6 +230,7 @@ describe('reduceGenerationTerminal', () => {
       persistedChapterId: null,
       persistedChapterIds: [],
       usage: null,
+      reviewWarning: null,
     })
   })
 })
@@ -244,5 +248,34 @@ describe('reduceGenerationTerminal usage', () => {
 
     const withoutUsage = reduceGenerationTerminal({ generation_id: 'g', status: 'success' })
     expect(withoutUsage.usage).toBeNull()
+  })
+})
+
+describe('reduceGenerationTerminal review warning', () => {
+  it('surfaces the review warning for a saved-but-unapproved chapter', () => {
+    const result = reduceGenerationTerminal({
+      generation_id: 'generation-1',
+      status: 'success',
+      message: '正文已保存，但未通过最终审查（未达到本章目标），建议人工检查',
+      review_warning: '正文已保存，但未通过最终审查（未达到本章目标），建议人工检查',
+      chapter_id: '11',
+      persisted: true,
+    })
+    expect(result.state).toBe('success')
+    expect(result.status).toBe('生成并保存完成')
+    expect(result.reviewWarning).toBe('正文已保存，但未通过最终审查（未达到本章目标），建议人工检查')
+    expect(result.hasGenerated).toBe(true)
+    expect(result.persistedChapterId).toBe('11')
+  })
+
+  it('has no review warning on a clean approval', () => {
+    const result = reduceGenerationTerminal({
+      generation_id: 'generation-1',
+      status: 'success',
+      chapter_id: '11',
+      persisted: true,
+    })
+    expect(result.reviewWarning).toBeNull()
+    expect(result.status).toBe('生成并保存完成')
   })
 })

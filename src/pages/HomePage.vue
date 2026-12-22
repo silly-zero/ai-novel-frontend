@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { ChevronDown } from 'lucide-vue-next'
 import NovelListItem from '@/components/NovelListItem.vue'
 import TopNav from '@/components/TopNav.vue'
 import { useNovels } from '@/composables/useNovels'
@@ -82,19 +83,25 @@ const visibleItems = computed(() => {
           placeholder="搜索标题、简介或标签"
           aria-label="搜索小说"
         >
-        <select
-          v-model="sortKey"
-          class="rounded-md border border-line bg-paper px-3 py-2 text-xs text-ink outline-none focus:border-accent"
-          aria-label="排序方式"
-        >
-          <option
-            v-for="option in sortOptions"
-            :key="option.value"
-            :value="option.value"
+        <div class="relative">
+          <select
+            v-model="sortKey"
+            class="w-full appearance-none rounded-md border border-line bg-paper py-2 pl-3 pr-8 text-xs text-ink outline-none focus:border-accent"
+            aria-label="排序方式"
           >
-            {{ option.label }}
-          </option>
-        </select>
+            <option
+              v-for="option in sortOptions"
+              :key="option.value"
+              :value="option.value"
+            >
+              {{ option.label }}
+            </option>
+          </select>
+          <ChevronDown
+            class="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
+            aria-hidden="true"
+          />
+        </div>
         <div
           v-if="searchQuery.trim()"
           class="text-xs text-muted"

@@ -5,6 +5,7 @@ import TopNav from '@/components/TopNav.vue'
 import { deleteChapter, getChapter, getNovel, novelExportUrl, retryChapterDerived, RetryChapterDerivedError, type ChapterItem, type NovelSummary } from '@/utils/api'
 import { derivedStatusClass, derivedStatusLabel } from '@/utils/derivedState'
 import { confirmAction } from '@/utils/confirm'
+import { formatChapterTitle } from '@/utils/chapterTitle'
 
 const route = useRoute()
 const router = useRouter()
@@ -202,7 +203,7 @@ async function onDeleteChapter(chapter: ChapterItem) {
     : '删除后不可恢复。'
   const ok = await confirmAction({
     title: '删除章节',
-    message: `确认删除「${chapter.title || `第${chapter.order}章`}」？`,
+    message: `确认删除「${formatChapterTitle(chapter.order, chapter.title)}」？`,
     detail: notice,
     tone: 'danger',
   })
@@ -482,7 +483,7 @@ onUnmounted(() => {
                 <div class="flex items-center justify-between gap-2">
                   <div class="min-w-0 flex-1">
                     <div class="truncate font-semibold">
-                      {{ c.title || `第${c.order}章` }}
+                      {{ formatChapterTitle(c.order, c.title) }}
                     </div>
                     <div class="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-muted">
                       <span>序号: {{ c.order }}</span>
@@ -557,7 +558,7 @@ onUnmounted(() => {
                   class="space-y-2"
                 >
                   <div class="flex flex-wrap items-center gap-2 text-sm font-semibold text-ink">
-                    <span>{{ c.title || `第${c.order}章` }}</span>
+                    <span>{{ formatChapterTitle(c.order, c.title) }}</span>
                     <span
                       class="rounded border px-1.5 py-0.5 text-[10px] font-semibold"
                       :class="derivedStatusClass(c.derived_status)"
@@ -595,7 +596,7 @@ onUnmounted(() => {
                 <div class="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <div class="flex flex-wrap items-center gap-2 text-base font-semibold text-ink">
-                      <span>{{ activeChapter.title }}</span>
+                      <span>{{ formatChapterTitle(activeChapter.order, activeChapter.title) }}</span>
                       <span
                         class="rounded border px-1.5 py-0.5 text-[10px] font-semibold"
                         :class="derivedStatusClass(activeChapter.derived_status)"

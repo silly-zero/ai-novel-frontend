@@ -635,7 +635,9 @@ async function onGenerate() {
       ? `${terminal.message || `已自动拆为 ${terminalUpdate.persistedChapterIds.length} 章`}：${terminalUpdate.persistedChapterIds.join('、')}`
       : terminalUpdate.persistedChapterId
         ? terminal.status === 'success'
-          ? `正文已保存到章节 ${terminalUpdate.persistedChapterId}`
+          ? terminalUpdate.reviewWarning
+            ? `正文已保存到章节 ${terminalUpdate.persistedChapterId}；${terminalUpdate.reviewWarning}`
+            : `正文已保存到章节 ${terminalUpdate.persistedChapterId}`
           : terminal.message || `正文已保存到章节 ${terminalUpdate.persistedChapterId}，请前往编辑页处理派生失败`
         : null
     stopDerivedPoll()

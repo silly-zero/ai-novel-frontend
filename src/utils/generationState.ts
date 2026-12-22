@@ -25,6 +25,7 @@ export type GenerationTerminalUpdate = {
   persistedChapterId: string | null
   persistedChapterIds: string[]
   usage: GenerationTokenUsage | null
+  reviewWarning: string | null
 }
 
 function parseGenerationContextMeta(value: unknown): GenerationContextMeta {
@@ -161,6 +162,7 @@ export function reduceGenerationTerminal(terminal: GenerationTerminal): Generati
   const usage = terminal.usage && Number.isFinite(terminal.usage.total_tokens)
     ? terminal.usage
     : null
+  const reviewWarning = typeof terminal.review_warning === 'string' && terminal.review_warning ? terminal.review_warning : null
   return {
     state: terminal.status,
     status:
@@ -180,5 +182,6 @@ export function reduceGenerationTerminal(terminal: GenerationTerminal): Generati
     persistedChapterId,
     persistedChapterIds,
     usage,
+    reviewWarning,
   }
 }

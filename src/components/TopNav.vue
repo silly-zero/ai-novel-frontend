@@ -31,12 +31,17 @@ function onClick() {
 <template>
   <div class="sticky top-0 z-10 border-b border-line bg-cream/80 backdrop-blur">
     <div class="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
-      <div class="flex items-center gap-2">
+      <!-- 标题即首页入口：点击回到小说列表页。 -->
+      <router-link
+        class="flex items-center gap-2 rounded-md transition hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        :to="{ name: 'home' }"
+        aria-label="返回小说列表"
+      >
         <div class="h-2 w-2 rounded-full bg-accent" />
         <div class="text-sm font-semibold text-ink">
           {{ title }}
         </div>
-      </div>
+      </router-link>
 
       <div class="flex items-center gap-2">
         <button

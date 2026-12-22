@@ -966,6 +966,8 @@ export type GenerationTerminal = {
   chapter_id?: string
   chapter_ids?: string[]
   persisted?: boolean
+  // review_warning 仅在审查重试耗尽但仍保存正文时返回：正文已保存，但未通过最终审查。
+  review_warning?: string
   // text 仅局部改写接口返回：终态携带完整替换文本。
   text?: string
   usage?: GenerationTokenUsage

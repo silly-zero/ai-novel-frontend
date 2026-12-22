@@ -2,6 +2,7 @@
 import type { ChapterItem } from '@/utils/api'
 import type { GenerationTargetMode } from '@/utils/generationTarget'
 import type { GenerationUIState } from '@/utils/generationState'
+import { formatChapterTitle } from '@/utils/chapterTitle'
 
 type PacingPreset = 'normal' | 'slow-burn' | 'cliffhanger'
 type EventChapterCount = 0 | 2 | 3
@@ -226,7 +227,7 @@ function onSelectedChapterChange(event: Event) {
             :key="c.id"
             :value="c.id"
           >
-            {{ c.title || `第${c.order}章` }}
+            {{ formatChapterTitle(c.order, c.title) }}
           </option>
         </select>
         <button
